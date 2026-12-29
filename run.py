@@ -10,7 +10,7 @@ def main() -> None:
         "app.main:app",
         host=settings.host,
         port=settings.port,
-        reload=True,
+        reload=settings.app_env.lower() != "production",
     )
 
 

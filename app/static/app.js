@@ -2,6 +2,7 @@
   const CART_STORAGE_KEY = "gamerarena_cart_v1";
   const CHAT_STORAGE_KEY = "gamerarena_chat_v1";
   const MINE_STORAGE_KEY = "gamerarena_reservations_v1";
+  const MANAGEMENT_TOKENS_KEY = "gamerarena_management_tokens_v1";
 
   const state = {
     catalog: null,
@@ -17,6 +18,7 @@
     serverEstimate: null, // latest PriceEstimate from POST /api/bookings/estimate
     estimateTimer: null,
     bookingsCache: {}, // ref -> BookingResponse
+    managementTokens: {},
     pendingCancelRef: null,
     pendingRescheduleRef: null,
     activeReceiptRef: null,
@@ -199,10 +201,54 @@
     $("floorStatusText").textContent = open ? "Open now" : "Closed";
   }
 
-  function rememberReservation(referenceCode) {
-    const mine = loadJson(localStorage, MINE_STORAGE_KEY, []);
-    const next = [referenceCode, ...mine.filter((code) => code !== referenceCode)].slice(0, 12);
-    localStorage.setItem(MINE_STORAGE_KEY, JSON.stringify(next));
+  function rememberReservation(referenceCode, managementToken) {
+    state.managementTokens[referenceCode] = managementToken;
+    try {
+      const mine = loadJson(localStorage, MINE_STORAGE_KEY, []);
+      const next = [referenceCode, ...mine.filter((code) => code !== referenceCode)].slice(0, 12);
+      localStorage.setItem(MINE_STORAGE_KEY, JSON.stringify(next));
+      const storedTokens = loadJson(localStorage, MANAGEMENT_TOKENS_KEY, {});
+      const tokens =
+        storedTokens && typeof storedTokens === "object" && !Array.isArray(storedTokens)
+          ? storedTokens
+          : {};
+      tokens[referenceCode] = managementToken;
+      Object.keys(tokens).forEach((code) => {
+        if (!next.includes(code)) delete tokens[code];
+      });
+      localStorage.setItem(MANAGEMENT_TOKENS_KEY, JSON.stringify(tokens));
+      return true;
+    } catch (error) {
+      console.warn("Could not save this reservation's management key in browser storage.", error);
+      return false;
+    }
+  }
+
+  function getManagementToken(referenceCode) {
+    if (typeof state.managementTokens[referenceCode] === "string") {
+      return state.managementTokens[referenceCode];
+    }
+    const storedTokens = loadJson(localStorage, MANAGEMENT_TOKENS_KEY, {});
+    if (!storedTokens || typeof storedTokens !== "object" || Array.isArray(storedTokens)) {
+      return null;
+    }
+    return typeof storedTokens[referenceCode] === "string"
+      ? storedTokens[referenceCode]
+      : null;
+  }
+
+  function forgetManagementToken(referenceCode) {
+    delete state.managementTokens[referenceCode];
+    try {
+      const storedTokens = loadJson(localStorage, MANAGEMENT_TOKENS_KEY, {});
+      if (!storedTokens || typeof storedTokens !== "object" || Array.isArray(storedTokens)) {
+        return;
+      }
+      delete storedTokens[referenceCode];
+      localStorage.setItem(MANAGEMENT_TOKENS_KEY, JSON.stringify(storedTokens));
+    } catch (error) {
+      console.warn("Could not remove the cancelled reservation's management key.", error);
+    }
   }
 
   /* ==================== SELECT OPTIONS ==================== */
@@ -254,17 +300,18 @@
     try {
       const health = await apiFetch("/api/health");
       state.health = health;
-      $("assistantModel").textContent = health.assistant_model || "";
       const statusEl = $("assistantStatus");
-      statusEl.textContent = health.assistant_configured ? "Agent ready" : "Agent key missing";
+      statusEl.textContent = health.assistant_configured
+        ? "Ready to help"
+        : "Assistant unavailable for now";
       statusEl.className = `agent-status mono ${health.assistant_configured ? "status-ready" : "status-missing"}`;
       $("chatLiveDot").classList.toggle("offline", !health.assistant_configured);
       $("dbBanner").classList.toggle("hidden", health.database_connected);
       if (!health.database_connected) {
-        $("dbBannerMsg").textContent = "New holds cannot be saved until the database is reachable.";
+        $("dbBannerMsg").textContent = "New bookings cannot be confirmed until the database is reachable.";
       }
     } catch {
-      $("assistantStatus").textContent = "Agent unreachable";
+      $("assistantStatus").textContent = "Assistant unavailable for now";
     }
   }
 
@@ -745,7 +792,10 @@
       });
 
       state.bookingsCache[booking.reference_code] = booking;
-      rememberReservation(booking.reference_code);
+      const managementKeySaved = rememberReservation(
+        booking.reference_code,
+        booking.management_token
+      );
       state.cart = {};
       saveCart();
       $("bookingForm").reset();
@@ -759,13 +809,20 @@
       const confirmEl = $("cartConfirmation");
       confirmEl.innerHTML = `
         <h4>Booking Confirmed</h4>
-        <p>This reference holds your stations. Pay in PKR at the desk and show this code:</p>
+        <p>Your reservation is confirmed. Pay in PKR at the venue desk and show this reference:</p>
         <div class="confirmation-ref-box">
           <span style="font-size:12px;color:var(--outline)">Reference</span>
           <button type="button" class="ref-code" data-copy="${escapeHtml(booking.reference_code)}" title="Click to copy">
             ${escapeHtml(booking.reference_code)}
           </button>
         </div>
+        <div class="confirmation-ref-box">
+          <span style="font-size:12px;color:var(--outline)">Private management key — save it</span>
+          <button type="button" class="ref-code" data-copy="${escapeHtml(booking.management_token)}" title="Copy private management key">
+            ${escapeHtml(booking.management_token)}
+          </button>
+        </div>
+        <p>Anyone with this key can change or cancel this reservation. It is not included in the shareable receipt link.</p>
         <p>
           <strong>${escapeHtml(booking.requested_date)}</strong> · ${formatTime12h(booking.start_time)} (${booking.duration_hours}h) ·
           <strong class="mono">${formatPKR(booking.total_amount)}</strong>
@@ -784,7 +841,12 @@
         closeCartDrawer();
         switchTab("bookings");
       });
-      showToast(`Confirmed ${booking.reference_code}`, "success");
+      showToast(
+        managementKeySaved
+          ? `Confirmed ${booking.reference_code}`
+          : "Booking confirmed. Save the management key shown above; browser storage was unavailable.",
+        managementKeySaved ? "success" : "warning"
+      );
     } catch (error) {
       errEl.textContent = error.message;
       errEl.classList.remove("hidden");
@@ -962,8 +1024,7 @@
               </div>
 
               <div class="booking-meta-grid" style="margin-top:14px">
-                <div><span>Customer</span><strong>${escapeHtml(booking.customer_name)}</strong></div>
-                <div><span>Phone</span><strong class="mono">${escapeHtml(booking.phone)}</strong></div>
+                <div><span>Reference</span><strong class="mono">${escapeHtml(booking.reference_code)}</strong></div>
                 <div><span>Date &amp; Slot</span><strong class="mono">${escapeHtml(booking.requested_date)} · ${formatTime12h(booking.start_time)} (${booking.duration_hours}h)</strong></div>
                 <div><span>Total</span><strong class="mono">${formatPKR(booking.total_amount)}</strong></div>
               </div>
@@ -980,11 +1041,6 @@
                   .join("")}
               </div>
 
-              ${
-                booking.notes
-                  ? `<p class="booking-notes" style="margin-top:12px">Notes: ${escapeHtml(booking.notes)}</p>`
-                  : ""
-              }
             </div>
 
             <footer class="booking-card-footer">
@@ -992,16 +1048,18 @@
                 View receipt
               </button>
               ${
-                booking.status === "confirmed"
+                booking.status === "confirmed" && getManagementToken(booking.reference_code)
                   ? `
                     <button type="button" class="btn btn-primary btn-sm" data-reschedule-ref="${escapeHtml(booking.reference_code)}">
                       Reschedule
                     </button>
                     <button type="button" class="btn btn-danger btn-sm" data-cancel-ref="${escapeHtml(booking.reference_code)}">
-                      Cancel booking
+                    Cancel booking
                     </button>
                   `
-                  : ""
+                  : booking.status === "confirmed"
+                    ? '<span class="booking-management-note">Use the key from booking confirmation; older reservations require staff assistance.</span>'
+                    : ""
               }
             </footer>
           </article>
@@ -1017,7 +1075,7 @@
       $("bookingsSummaryBar").classList.add("hidden");
       listEl.innerHTML = `
         <div class="empty-state">
-          No reservations on this device yet. Book a station, or look one up with the phone number or reference on the receipt.
+          No reservations on this device yet. Book a station or search using its reference code.
         </div>
       `;
       return;
@@ -1031,7 +1089,7 @@
       } catch (error) {
         if (error.status === 503) {
           $("dbBanner").classList.remove("hidden");
-          $("dbBannerMsg").textContent = "New holds cannot be saved until the database is reachable.";
+          $("dbBannerMsg").textContent = "New bookings cannot be confirmed until the database is reachable.";
           listEl.innerHTML = `<div class="empty-state">The reservation desk is offline.</div>`;
           return;
         }
@@ -1039,37 +1097,35 @@
     }
     renderBookingCards(
       bookings,
-      "Those saved references are no longer on file. Look up another phone number or reference."
+      "Those saved references are no longer on file. Search with another reference code."
     );
   }
 
   async function loadBookings() {
     const listEl = $("bookingsList");
     const ref = $("filterRef").value.trim();
-    const phone = $("filterPhone").value.trim();
-    if (!ref && !phone) {
+    if (!ref) {
       await loadSavedReservations();
       return;
     }
+    const enteredManagementKey = $("filterManagementKey").value.trim();
 
     listEl.innerHTML = `<div class="empty-state">Looking up reservations…</div>`;
     const params = new URLSearchParams();
-    const reqDate = $("filterDate").value;
-    const status = $("filterStatus").value;
-    if (ref) params.set("reference_code", ref);
-    if (phone) params.set("phone", phone);
-    if (reqDate) params.set("requested_date", reqDate);
-    if (status) params.set("status", status);
+    params.set("reference_code", ref);
 
     try {
       const data = await apiFetch(`/api/bookings?${params.toString()}`);
       $("dbBanner").classList.add("hidden");
-      renderBookingCards(data.bookings, "No reservation matches that phone number or reference.");
+      if (enteredManagementKey && !rememberReservation(ref, enteredManagementKey)) {
+        showToast("The key could not be saved in browser storage. Keep it available for this session.", "warning");
+      }
+      renderBookingCards(data.bookings, "No reservation matches that reference code.");
     } catch (error) {
       $("bookingsSummaryBar").classList.add("hidden");
       if (error.status === 503) {
         $("dbBanner").classList.remove("hidden");
-        $("dbBannerMsg").textContent = "New holds cannot be saved until the database is reachable.";
+        $("dbBannerMsg").textContent = "New bookings cannot be confirmed until the database is reachable.";
         listEl.innerHTML = `<div class="empty-state">The reservation desk is offline.</div>`;
       } else {
         listEl.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
@@ -1095,12 +1151,14 @@
       badge.textContent = booking.status;
       badge.className = `status-badge ${booking.status}`;
       $("receiptRefMeta").textContent = `${booking.reference_code} · Created ${formatTimestamp(booking.created_at)}`;
-      $("receiptRescheduleBtn").classList.toggle("hidden", booking.status !== "confirmed");
+      $("receiptRescheduleBtn").classList.toggle(
+        "hidden",
+        booking.status !== "confirmed" || !getManagementToken(booking.reference_code)
+      );
 
       $("receiptBody").innerHTML = `
         <div class="receipt-meta">
-          <div><span>Customer</span><strong>${escapeHtml(booking.customer_name)}</strong></div>
-          <div><span>Phone</span><strong class="mono">${escapeHtml(booking.phone)}</strong></div>
+          <div><span>Reference</span><strong class="mono">${escapeHtml(booking.reference_code)}</strong></div>
           <div><span>Date &amp; Time</span><strong class="mono">${escapeHtml(booking.requested_date)} · ${formatTime12h(booking.start_time)} (${booking.duration_hours}h)</strong></div>
           <div><span>Last Updated</span><strong class="mono">${formatTimestamp(booking.updated_at)}</strong></div>
         </div>
@@ -1116,7 +1174,6 @@
             )
             .join("")}
         </div>
-        ${booking.notes ? `<p class="booking-notes">Notes: ${escapeHtml(booking.notes)}</p>` : ""}
         <div class="receipt-total-row">
           <span>Total Due at Venue</span>
           <strong class="mono">${formatPKR(booking.total_amount)}</strong>
@@ -1146,7 +1203,7 @@
     $("rescheduleDate").value = booking.requested_date;
     $("rescheduleStartTime").value = String(booking.start_time).slice(0, 5);
     $("rescheduleDuration").value = String(booking.duration_hours);
-    $("rescheduleNotes").value = booking.notes || "";
+    $("rescheduleNotes").value = "";
     $("rescheduleError").classList.add("hidden");
     $("rescheduleModalBackdrop").classList.remove("hidden");
     $("rescheduleDate").focus();
@@ -1170,18 +1227,20 @@
     btn.textContent = "Saving…";
 
     try {
-      const phone = state.bookingsCache[refCode]?.phone;
-      if (!phone) {
-        throw new Error("Could not verify the booking phone number. Look up the reservation again.");
+      const managementToken = getManagementToken(refCode);
+      if (!managementToken) {
+        throw new Error("The private management key is not available on this device.");
       }
       const updated = await apiFetch(`/api/bookings/${encodeURIComponent(refCode)}`, {
         method: "PATCH",
         body: JSON.stringify({
-          phone,
+          management_token: managementToken,
           requested_date: $("rescheduleDate").value,
           start_time: $("rescheduleStartTime").value,
           duration_hours: Number($("rescheduleDuration").value),
-          notes: $("rescheduleNotes").value.trim() || null,
+          ...($("rescheduleNotes").value.trim()
+            ? { notes: $("rescheduleNotes").value.trim() }
+            : {}),
         }),
       });
       state.bookingsCache[updated.reference_code] = updated;
@@ -1215,17 +1274,18 @@
   async function confirmCancelBooking() {
     const refCode = state.pendingCancelRef;
     if (!refCode) return;
-    const phone = state.bookingsCache[refCode]?.phone;
+    const managementToken = getManagementToken(refCode);
     closeCancelModal();
-    if (!phone) {
-      showToast("Could not verify the booking phone number. Look up the reservation again.", "error");
+    if (!managementToken) {
+      showToast("The private management key is not available on this device.", "error");
       return;
     }
     try {
       await apiFetch(`/api/bookings/${encodeURIComponent(refCode)}/cancel`, {
         method: "POST",
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ management_token: managementToken }),
       });
+      forgetManagementToken(refCode);
       showToast(`Cancelled ${refCode}`, "success");
       loadBookings();
     } catch (error) {
@@ -1390,9 +1450,7 @@
 
     $("clearFiltersBtn").addEventListener("click", () => {
       $("filterRef").value = "";
-      $("filterPhone").value = "";
-      $("filterDate").value = "";
-      $("filterStatus").value = "";
+      $("filterManagementKey").value = "";
       loadBookings();
     });
 

@@ -18,6 +18,8 @@ MAX_LOGIN_ATTEMPTS = 5
 LOGIN_LOCKOUT_SECONDS = 300
 MAX_CHAT_REQUESTS = 20
 CHAT_RATE_WINDOW_SECONDS = 300
+MAX_BOOKING_LOOKUPS = 30
+BOOKING_LOOKUP_WINDOW_SECONDS = 300
 
 _ephemeral_secret = secrets.token_urlsafe(48)
 
@@ -97,6 +99,8 @@ _attempts_lock = threading.Lock()
 _failed_attempts: dict[str, list[float]] = {}
 _chat_attempts_lock = threading.Lock()
 _chat_attempts: dict[str, list[float]] = {}
+_booking_lookup_lock = threading.Lock()
+_booking_lookup_attempts: dict[str, list[float]] = {}
 
 
 def _prune(identifier: str, now: float) -> list[float]:
@@ -143,6 +147,23 @@ def check_chat_rate_limit(identifier: str) -> None:
             )
         attempts.append(now)
         _chat_attempts[identifier] = attempts
+
+
+def check_booking_lookup_rate_limit(identifier: str) -> None:
+    now = time.time()
+    with _booking_lookup_lock:
+        attempts = [
+            timestamp
+            for timestamp in _booking_lookup_attempts.get(identifier, [])
+            if now - timestamp < BOOKING_LOOKUP_WINDOW_SECONDS
+        ]
+        if len(attempts) >= MAX_BOOKING_LOOKUPS:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many reservation lookups. Try again later.",
+            )
+        attempts.append(now)
+        _booking_lookup_attempts[identifier] = attempts
 
 
 def extract_session_token(request: Request) -> str | None:

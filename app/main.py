@@ -21,6 +21,7 @@ from app.auth import (
     authenticate_admin,
     create_session_token,
     check_chat_rate_limit,
+    check_booking_lookup_rate_limit,
     check_login_rate_limit,
     record_failed_login,
     clear_failed_logins,
@@ -43,6 +44,9 @@ from app.schemas import (
     BookingCreateRequest,
     BookingListResponse,
     BookingResponse,
+    CustomerBookingCreateResponse,
+    CustomerBookingListResponse,
+    CustomerBookingResponse,
     BookingUpdateRequest,
     ChatAPIResponse,
     ChatRequest,
@@ -56,13 +60,15 @@ from app.schemas import (
 from app.services.assistant import AssistantConfigurationError, respond
 from app.services.bookings import (
     BookingNotFoundError,
-    BookingPhoneMismatchError,
+    BookingManagementTokenError,
     BookingStateError,
+    BookingWindowError,
     CapacityExceededError,
     InvalidStationError,
     calculate_estimate,
     booking_start_is_past,
     create_booking,
+    issue_management_token,
     cancel_booking,
     check_availability,
     get_booking_by_reference,
@@ -161,7 +167,6 @@ def health_check() -> HealthResponse:
         database_connected=db_ok,
         database_message=db_message,
         assistant_configured=bool(settings.gemini_api_key),
-        assistant_model=settings.gemini_model,
     )
 
 
@@ -259,26 +264,37 @@ def get_availability(
     payload: AvailabilityRequest,
     db: Session = Depends(get_db),
 ) -> AvailabilityResponse:
-    return check_availability(
-        db,
-        payload.requested_date,
-        payload.start_time,
-        payload.duration_hours,
-    )
+    try:
+        return check_availability(
+            db,
+            payload.requested_date,
+            payload.start_time,
+            payload.duration_hours,
+        )
+    except BookingWindowError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
 
 
 @app.post(
     "/api/bookings",
-    response_model=BookingResponse,
+    response_model=CustomerBookingCreateResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["Bookings"],
 )
 def submit_booking(
     payload: BookingCreateRequest,
+    response: Response,
     db: Session = Depends(get_db),
-) -> BookingResponse:
+) -> CustomerBookingCreateResponse:
+    response.headers["Cache-Control"] = "no-store"
+    management_token, management_token_hash = issue_management_token()
     try:
-        booking = create_booking(db, payload)
+        booking = create_booking(
+            db, payload, management_token_hash=management_token_hash
+        )
     except InvalidStationError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -289,44 +305,71 @@ def submit_booking(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
         ) from error
-    return BookingResponse.model_validate(booking)
+    except BookingWindowError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+    return CustomerBookingCreateResponse(
+        **CustomerBookingResponse.model_validate(booking).model_dump(),
+        management_token=management_token,
+    )
 
 
-@app.get("/api/bookings", response_model=BookingListResponse, tags=["Bookings"])
+@app.get(
+    "/api/bookings",
+    response_model=CustomerBookingListResponse,
+    tags=["Bookings"],
+)
 def fetch_bookings(
+    request: Request,
+    response: Response,
     phone: str | None = None,
     reference_code: str | None = None,
-    booking_status: str | None = Query(default=None, alias="status"),
-    requested_date: date | None = None,
-    limit: int = 50,
     db: Session = Depends(get_db),
-) -> BookingListResponse:
-    has_phone = bool(phone and phone.strip())
-    has_reference = bool(reference_code and reference_code.strip())
-    if not has_phone and not has_reference:
+) -> CustomerBookingListResponse:
+    response.headers["Cache-Control"] = "no-store"
+    if phone and phone.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Look up a reservation with a phone number or reference code.",
+            detail="Phone-number lookup is disabled. Search with a reference code.",
         )
-    bookings = list_bookings(
-        db,
-        phone=phone,
-        reference_code=reference_code,
-        status=booking_status,
-        requested_date=requested_date,
-        limit=limit,
+    if not reference_code or not reference_code.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Look up a reservation with its reference code.",
+        )
+    check_booking_lookup_rate_limit(
+        request.client.host if request.client else "unknown"
     )
-    return BookingListResponse(
-        bookings=[BookingResponse.model_validate(item) for item in bookings],
-        total=len(bookings),
+    try:
+        booking = get_booking_by_reference(db, reference_code)
+    except BookingNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reservation was not found.",
+        ) from error
+    return CustomerBookingListResponse(
+        bookings=[CustomerBookingResponse.model_validate(booking)],
+        total=1,
     )
 
 
-@app.get("/api/bookings/{reference_code}", response_model=BookingResponse, tags=["Bookings"])
+@app.get(
+    "/api/bookings/{reference_code}",
+    response_model=CustomerBookingResponse,
+    tags=["Bookings"],
+)
 def fetch_booking(
     reference_code: str,
+    request: Request,
+    response: Response,
     db: Session = Depends(get_db),
-) -> BookingResponse:
+) -> CustomerBookingResponse:
+    response.headers["Cache-Control"] = "no-store"
+    check_booking_lookup_rate_limit(
+        request.client.host if request.client else "unknown"
+    )
     try:
         booking = get_booking_by_reference(db, reference_code)
     except BookingNotFoundError as error:
@@ -334,19 +377,19 @@ def fetch_booking(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(error),
         ) from error
-    return BookingResponse.model_validate(booking)
+    return CustomerBookingResponse.model_validate(booking)
 
 
 @app.patch(
     "/api/bookings/{reference_code}",
-    response_model=BookingResponse,
+    response_model=CustomerBookingResponse,
     tags=["Bookings"],
 )
 def modify_booking(
     reference_code: str,
     payload: BookingUpdateRequest,
     db: Session = Depends(get_db),
-) -> BookingResponse:
+) -> CustomerBookingResponse:
     try:
         booking = update_booking(db, reference_code, payload)
     except BookingNotFoundError as error:
@@ -354,7 +397,7 @@ def modify_booking(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(error),
         ) from error
-    except BookingPhoneMismatchError as error:
+    except BookingManagementTokenError as error:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=str(error),
@@ -364,37 +407,44 @@ def modify_booking(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(error),
         ) from error
+    except BookingWindowError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
     except CapacityExceededError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
         ) from error
-    return BookingResponse.model_validate(booking)
+    return CustomerBookingResponse.model_validate(booking)
 
 
 @app.post(
     "/api/bookings/{reference_code}/cancel",
-    response_model=BookingResponse,
+    response_model=CustomerBookingResponse,
     tags=["Bookings"],
 )
 def cancel_existing_booking(
     reference_code: str,
     payload: BookingCancelRequest,
     db: Session = Depends(get_db),
-) -> BookingResponse:
+) -> CustomerBookingResponse:
     try:
-        booking = cancel_booking(db, reference_code, phone=payload.phone)
+        booking = cancel_booking(
+            db, reference_code, management_token=payload.management_token
+        )
     except BookingNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(error),
         ) from error
-    except BookingPhoneMismatchError as error:
+    except BookingManagementTokenError as error:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=str(error),
         ) from error
-    return BookingResponse.model_validate(booking)
+    return CustomerBookingResponse.model_validate(booking)
 
 
 # ---------- Admin endpoints ----------

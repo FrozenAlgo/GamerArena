@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import hmac
 import secrets
 import string
 import threading
@@ -51,9 +53,9 @@ class BookingNotFoundError(BookingError):
 class BookingStateError(BookingError):
     """Raised when a state transition is invalid (e.g., editing a cancelled booking)."""
 
-class BookingPhoneMismatchError(BookingError):
-    """Raised when customer-supplied phone digits do not match a booking."""
 
+class BookingManagementTokenError(BookingError):
+    """Raised when the customer management capability is invalid or expired."""
 
 
 def _to_operating_minutes(value: time) -> int:
@@ -106,19 +108,50 @@ def _validate_window(requested_date: date, start_time: time, duration_hours: int
 
 def _generate_reference_code(db: Session) -> str:
     for _ in range(10):
-        suffix = "".join(secrets.choice(_REF_ALPHABET) for _ in range(6))
+        suffix = "".join(secrets.choice(_REF_ALPHABET) for _ in range(12))
         code = f"GA-{suffix}"
         existing = db.scalar(
             select(Booking.id).where(Booking.reference_code == code)
         )
         if existing is None:
             return code
-    return f"GA-{secrets.token_hex(4).upper()}"
+    return f"GA-{secrets.token_hex(6).upper()}"
 
 
 def normalize_phone_digits(value: str) -> str:
-    """Return only the digits of a phone number for exact, privacy-safe lookups."""
+    """Return only phone digits for exact stored-number comparisons."""
     return "".join(ch for ch in value if ch.isdigit())
+
+
+def issue_management_token() -> tuple[str, str]:
+    """Create a one-time high-entropy customer capability and its stored digest."""
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+    return token, token_hash
+
+
+def _management_token_expiry(requested_date: date) -> datetime:
+    return datetime.combine(
+        requested_date + timedelta(days=30),
+        time.max,
+        tzinfo=timezone.utc,
+    )
+
+
+def _verify_management_token(booking: Booking, token: str) -> None:
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    expires_at = booking.management_token_expires_at
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if (
+        booking.management_token_hash is None
+        or expires_at is None
+        or expires_at <= datetime.now(timezone.utc)
+        or not hmac.compare_digest(booking.management_token_hash, token_hash)
+    ):
+        raise BookingManagementTokenError(
+            "A valid, unexpired reservation management key is required."
+        )
 
 
 def normalize_items(items: list[Item]) -> list[Item]:
@@ -273,7 +306,12 @@ def _validate_capacity(
             )
 
 
-def create_booking(db: Session, payload: BookingCreateRequest) -> Booking:
+def create_booking(
+    db: Session,
+    payload: BookingCreateRequest,
+    *,
+    management_token_hash: str,
+) -> Booking:
     """Validate station capacity and persist a confirmed booking."""
     with _booking_write_lock(db, f"booking:{payload.requested_date.isoformat()}"):
         _validate_window(
@@ -297,6 +335,10 @@ def create_booking(db: Session, payload: BookingCreateRequest) -> Booking:
             duration_hours=payload.duration_hours,
             status="confirmed",
             notes=payload.notes,
+            management_token_hash=management_token_hash,
+            management_token_expires_at=_management_token_expiry(
+                payload.requested_date
+            ),
             currency=settings.currency,
             total_amount=estimate.total,
             items=[
@@ -328,8 +370,8 @@ def list_bookings(
 ) -> list[Booking]:
     """Query bookings with optional filters, newest first.
 
-    Phone numbers match exactly on their digit normalization so partial numbers
-    cannot enumerate other customers' reservations.
+    Phone filters are available to the authenticated admin console and only match
+    the complete normalized number.
     """
     query = select(Booking)
     if reference_code:
@@ -379,17 +421,13 @@ def update_booking(
 ) -> Booking:
     """Reschedule or update notes on an active booking."""
     booking = get_booking_by_reference(db, reference_code)
+    _verify_management_token(booking, payload.management_token)
     if booking.status == "cancelled":
         raise BookingStateError("Cancelled bookings cannot be modified.")
 
     new_date = payload.requested_date or booking.requested_date
     new_time = payload.start_time or booking.start_time
     new_duration = payload.duration_hours or booking.duration_hours
-    phone = normalize_phone_digits(payload.phone)
-    if phone != normalize_phone_digits(booking.phone):
-        raise BookingPhoneMismatchError(
-            "The phone number does not match this booking."
-        )
 
     with _booking_write_lock(db, f"booking:{new_date.isoformat()}"):
         _validate_window(new_date, new_time, new_duration)
@@ -421,6 +459,7 @@ def update_booking(
             booking.requested_date = new_date
             booking.start_time = new_time
             booking.duration_hours = new_duration
+            booking.management_token_expires_at = _management_token_expiry(new_date)
 
     if "notes" in payload.model_fields_set:
         booking.notes = payload.notes
@@ -432,19 +471,19 @@ def update_booking(
 
 
 def cancel_booking(
-    db: Session, reference_code: str, phone: str | None = None
+    db: Session,
+    reference_code: str,
+    management_token: str | None = None,
 ) -> Booking:
     """Cancel a confirmed booking and release its station capacity."""
     booking = get_booking_by_reference(db, reference_code)
-    if phone is not None and normalize_phone_digits(phone) != normalize_phone_digits(
-        booking.phone
-    ):
-        raise BookingPhoneMismatchError(
-            "The phone number does not match this booking."
-        )
+    if management_token is not None:
+        _verify_management_token(booking, management_token)
     if booking.status == "cancelled":
         return booking
     booking.status = "cancelled"
+    booking.management_token_hash = None
+    booking.management_token_expires_at = None
     booking.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(booking)

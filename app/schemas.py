@@ -199,16 +199,11 @@ class BookingCreateRequest(BaseModel):
 
 
 class BookingUpdateRequest(BaseModel):
-    phone: str = Field(min_length=7, max_length=25)
+    management_token: str = Field(min_length=32, max_length=128)
     requested_date: date | None = None
     start_time: time | None = None
     duration_hours: int | None = Field(default=None, ge=1, le=12)
     notes: str | None = Field(default=None, max_length=500)
-
-    @field_validator("phone")
-    @classmethod
-    def validate_phone(cls, value: str) -> str:
-        return _clean_phone(value)
 
     @field_validator("requested_date")
     @classmethod
@@ -238,12 +233,7 @@ class BookingUpdateRequest(BaseModel):
 
 
 class BookingCancelRequest(BaseModel):
-    phone: str = Field(min_length=7, max_length=25)
-
-    @field_validator("phone")
-    @classmethod
-    def validate_phone(cls, value: str) -> str:
-        return _clean_phone(value)
+    management_token: str = Field(min_length=32, max_length=128)
 
 
 class BookingItemResponse(BaseModel):
@@ -281,6 +271,30 @@ class BookingListResponse(BaseModel):
     total: int
 
 
+class CustomerBookingResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    reference_code: str
+    requested_date: date
+    start_time: time
+    duration_hours: int
+    status: Literal["confirmed", "cancelled"]
+    currency: str
+    total_amount: int
+    created_at: datetime
+    updated_at: datetime
+    items: list[BookingItemResponse]
+
+
+class CustomerBookingCreateResponse(CustomerBookingResponse):
+    management_token: str
+
+
+class CustomerBookingListResponse(BaseModel):
+    bookings: list[CustomerBookingResponse]
+    total: int
+
+
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=4000)
@@ -310,7 +324,6 @@ class HealthResponse(BaseModel):
     database_connected: bool
     database_message: str
     assistant_configured: bool
-    assistant_model: str
 
 
 class AdminLoginRequest(BaseModel):

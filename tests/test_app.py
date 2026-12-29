@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import unittest
-from datetime import time, timedelta
+from dataclasses import replace
+from datetime import datetime, time, timedelta, timezone
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.config import normalize_database_url
 from app.config import venue_today
-from app.db import Base, get_db
+from app.db import Base, get_db, init_db
 from app.main import app
 from app.models import Booking
 from app.services.assistant import build_system_prompt, test_parse_helper
@@ -63,10 +64,69 @@ class GamingArenaAPITests(unittest.TestCase):
             "postgresql+psycopg://u:p@host:5432/db",
         )
 
+    def test_existing_database_gets_management_key_columns(self) -> None:
+        legacy_engine = create_engine("sqlite://")
+        try:
+            with legacy_engine.begin() as connection:
+                connection.exec_driver_sql(
+                    """
+                    CREATE TABLE bookings (
+                        id INTEGER PRIMARY KEY,
+                        reference_code VARCHAR(16) NOT NULL,
+                        customer_name VARCHAR(100) NOT NULL,
+                        phone VARCHAR(25) NOT NULL,
+                        requested_date DATE NOT NULL,
+                        start_time TIME NOT NULL,
+                        duration_hours INTEGER NOT NULL,
+                        status VARCHAR(20) NOT NULL,
+                        notes TEXT,
+                        currency VARCHAR(10) NOT NULL,
+                        total_amount INTEGER NOT NULL,
+                        created_at DATETIME NOT NULL,
+                        updated_at DATETIME NOT NULL
+                    )
+                    """
+                )
+            connected, _ = init_db(legacy_engine)
+            self.assertTrue(connected)
+            with legacy_engine.connect() as connection:
+                columns = {
+                    row[1]
+                    for row in connection.exec_driver_sql(
+                        "PRAGMA table_info(bookings)"
+                    )
+                }
+            self.assertIn("management_token_hash", columns)
+            self.assertIn("management_token_expires_at", columns)
+        finally:
+            legacy_engine.dispose()
+
+    def test_production_launcher_disables_reload_and_uses_configured_host(self) -> None:
+        import run
+
+        from app.config import settings
+
+        production_settings = replace(
+            settings,
+            app_env="production",
+            host="0.0.0.0",
+            port=8080,
+        )
+        with patch("run.settings", production_settings):
+            with patch("run.uvicorn.run") as runner:
+                run.main()
+        runner.assert_called_once_with(
+            "app.main:app",
+            host="0.0.0.0",
+            port=8080,
+            reload=False,
+        )
+
     def test_frontend_and_catalog(self) -> None:
         home = self.client.get("/")
         self.assertEqual(home.status_code, 200)
         self.assertIn("GamerArena", home.text)
+        self.assertIn("Your next game night starts here.", home.text)
         self.assertIn("Bitcount+Single", home.text)
         self.assertIn("Google+Sans+Code", home.text)
         self.assertIn("Montserrat", home.text)
@@ -74,23 +134,32 @@ class GamingArenaAPITests(unittest.TestCase):
         self.assertIn('id="agentPanel"', home.text)
         self.assertIn('id="closeAgentBtn"', home.text)
         self.assertIn('aria-expanded="false"', home.text)
+        self.assertNotIn('id="assistantModel"', home.text)
         self.assertNotIn('id="bookingAssistant"', home.text)
         self.assertIn('class="hero-art"', home.text)
         self.assertNotIn('data-tab="assistant"', home.text)
+
+        health = self.client.get("/api/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertNotIn("assistant_model", health.json())
 
         admin = self.client.get("/admin")
         self.assertEqual(admin.status_code, 200)
         self.assertIn("Sign in to manage bookings", admin.text)
         self.assertIn("admin-rail-nav", admin.text)
         self.assertIn("Command center", admin.text)
+        self.assertIn("Confirmed booking value", admin.text)
+        self.assertNotIn("Revenue on hold", admin.text)
         for marker in (
             "availabilityExplorer",
-            "filterDate",
+            "filterRef",
+            "filterManagementKey",
             "rescheduleModalBackdrop",
             "receiptModalBackdrop",
             "mobile-bottom-nav",
         ):
             self.assertIn(marker, home.text)
+        self.assertNotIn('id="filterPhone"', home.text)
 
         css = self.client.get("/static/styles.css")
         self.assertEqual(css.status_code, 200)
@@ -105,7 +174,7 @@ class GamingArenaAPITests(unittest.TestCase):
         js = self.client.get("/static/app.js")
         self.assertEqual(js.status_code, 200)
         self.assertIn("/api/bookings/estimate", js.text)
-        self.assertIn('body: JSON.stringify({ phone })', js.text)
+        self.assertIn("management_token: managementToken", js.text)
         self.assertIn("station-specs", js.text)
 
         res = self.client.get("/api/games")
@@ -153,8 +222,7 @@ class GamingArenaAPITests(unittest.TestCase):
         self.assertEqual(missing_lookup.status_code, 400)
 
         only_tomorrow = self.client.get(
-            "/api/bookings",
-            params={"requested_date": self.tomorrow, "phone": "03001112222"},
+            "/api/bookings", params={"reference_code": ref1}
         )
         self.assertEqual(only_tomorrow.status_code, 200)
         self.assertEqual(only_tomorrow.json()["total"], 1)
@@ -164,7 +232,7 @@ class GamingArenaAPITests(unittest.TestCase):
         conflict_patch = self.client.patch(
             f"/api/bookings/{ref2}",
             json={
-                "phone": "03003334444",
+                "management_token": b2.json()["management_token"],
                 "requested_date": self.tomorrow,
                 "start_time": "18:00",
             },
@@ -224,18 +292,23 @@ class GamingArenaAPITests(unittest.TestCase):
         )
         self.assertEqual(created.status_code, 201, created.text)
         booking = created.json()
+        self.assertEqual(created.headers.get("cache-control"), "no-store")
+        self.assertEqual(len(booking["reference_code"].split("-", 1)[1]), 12)
         self.assertEqual(booking["total_amount"], 500)
         self.assertEqual(booking["items"][0]["line_total"], 500)
 
         updated = self.client.patch(
             f"/api/bookings/{booking['reference_code']}",
-            json={"phone": "0300-1234567", "duration_hours": 2},
+            json={
+                "management_token": booking["management_token"],
+                "duration_hours": 2,
+            },
         )
         self.assertEqual(updated.status_code, 200, updated.text)
         self.assertEqual(updated.json()["total_amount"], 1000)
         self.assertEqual(updated.json()["items"][0]["line_total"], 1000)
 
-    def test_customer_cancel_and_reschedule_require_matching_phone(self) -> None:
+    def test_customer_cancel_and_reschedule_require_private_management_key(self) -> None:
         created = self.client.post(
             "/api/bookings",
             json={
@@ -247,33 +320,113 @@ class GamingArenaAPITests(unittest.TestCase):
             },
         )
         self.assertEqual(created.status_code, 201, created.text)
-        reference_code = created.json()["reference_code"]
+        booking = created.json()
+        reference_code = booking["reference_code"]
+        management_token = booking["management_token"]
+        other_booking = self.client.post(
+            "/api/bookings",
+            json={
+                "customer_name": "Other Reservation",
+                "phone": "03005556666",
+                "requested_date": self.tomorrow,
+                "start_time": "18:00",
+                "items": [{"name": "xbox", "quantity": 1}],
+            },
+        )
+        self.assertEqual(other_booking.status_code, 201, other_booking.text)
+        other_management_token = other_booking.json()["management_token"]
+        self.assertNotIn("phone", booking)
+        self.assertNotIn("customer_name", booking)
+        self.assertNotIn("notes", booking)
+        session = self.TestingSession()
+        try:
+            row = session.query(Booking).filter_by(
+                reference_code=reference_code
+            ).one()
+            self.assertEqual(len(row.management_token_hash), 64)
+            self.assertNotEqual(row.management_token_hash, management_token)
+            self.assertIsNotNone(row.management_token_expires_at)
+        finally:
+            session.close()
 
-        missing_update_phone = self.client.patch(
+        public_receipt = self.client.get(f"/api/bookings/{reference_code}")
+        self.assertEqual(public_receipt.status_code, 200)
+        self.assertEqual(public_receipt.headers.get("cache-control"), "no-store")
+        self.assertNotIn("phone", public_receipt.json())
+        self.assertNotIn("customer_name", public_receipt.json())
+        self.assertNotIn("notes", public_receipt.json())
+        self.assertNotIn("management_token", public_receipt.json())
+        listed_receipt = self.client.get(
+            "/api/bookings", params={"reference_code": reference_code}
+        )
+        self.assertEqual(listed_receipt.status_code, 200)
+        self.assertNotIn(
+            "management_token", listed_receipt.json()["bookings"][0]
+        )
+
+        missing_management_key = self.client.patch(
             f"/api/bookings/{reference_code}", json={"notes": "change"}
         )
-        self.assertEqual(missing_update_phone.status_code, 422)
-        wrong_update_phone = self.client.patch(
+        self.assertEqual(missing_management_key.status_code, 422)
+        wrong_management_key = self.client.patch(
             f"/api/bookings/{reference_code}",
-            json={"phone": "03009999999", "notes": "change"},
+            json={
+                "management_token": other_management_token,
+                "notes": "change",
+            },
         )
-        self.assertEqual(wrong_update_phone.status_code, 403)
-        self.assertIn("phone number does not match", wrong_update_phone.json()["detail"])
+        self.assertEqual(wrong_management_key.status_code, 403)
 
-        missing_cancel_phone = self.client.post(
+        missing_cancel_key = self.client.post(
             f"/api/bookings/{reference_code}/cancel"
         )
-        self.assertEqual(missing_cancel_phone.status_code, 422)
-        wrong_cancel_phone = self.client.post(
+        self.assertEqual(missing_cancel_key.status_code, 422)
+        wrong_cancel_key = self.client.post(
             f"/api/bookings/{reference_code}/cancel",
-            json={"phone": "03009999999"},
+            json={"management_token": other_management_token},
         )
-        self.assertEqual(wrong_cancel_phone.status_code, 403)
+        self.assertEqual(wrong_cancel_key.status_code, 403)
+        session = self.TestingSession()
+        try:
+            row = session.query(Booking).filter_by(
+                reference_code=reference_code
+            ).one()
+            row.management_token_expires_at = datetime.now(timezone.utc) - timedelta(
+                seconds=1
+            )
+            session.commit()
+        finally:
+            session.close()
+        expired_key = self.client.post(
+            f"/api/bookings/{reference_code}/cancel",
+            json={"management_token": management_token},
+        )
+        self.assertEqual(expired_key.status_code, 403)
+        session = self.TestingSession()
+        try:
+            row = session.query(Booking).filter_by(
+                reference_code=reference_code
+            ).one()
+            row.management_token_expires_at = datetime.now(timezone.utc) + timedelta(
+                days=1
+            )
+            session.commit()
+        finally:
+            session.close()
         matched_cancel = self.client.post(
             f"/api/bookings/{reference_code}/cancel",
-            json={"phone": "0300-1234567"},
+            json={"management_token": management_token},
         )
         self.assertEqual(matched_cancel.status_code, 200, matched_cancel.text)
+        session = self.TestingSession()
+        try:
+            row = session.query(Booking).filter_by(
+                reference_code=reference_code
+            ).one()
+            self.assertIsNone(row.management_token_hash)
+            self.assertIsNone(row.management_token_expires_at)
+        finally:
+            session.close()
 
     def test_booking_crud_availability_and_midnight_overlap(self) -> None:
         # Create a late-night booking crossing midnight (23:30 -> 01:30) for all 3 VR pods.
@@ -327,32 +480,39 @@ class GamingArenaAPITests(unittest.TestCase):
         # Lookup & filter.
         fetched = self.client.get(f"/api/bookings/{ref}")
         self.assertEqual(fetched.status_code, 200)
-        self.assertEqual(fetched.json()["notes"], "Birthday squad")
+        self.assertNotIn("notes", fetched.json())
 
-        filtered = self.client.get("/api/bookings", params={"phone": "03001234567"})
+        filtered = self.client.get("/api/bookings", params={"reference_code": ref})
         self.assertEqual(filtered.status_code, 200)
         self.assertEqual(filtered.json()["total"], 1)
 
-        # Partial phone numbers must NOT match (privacy-safe exact lookup).
-        partial = self.client.get("/api/bookings", params={"phone": "1234567"})
-        self.assertEqual(partial.status_code, 200)
-        self.assertEqual(partial.json()["total"], 0)
+        phone_lookup = self.client.get(
+            "/api/bookings", params={"phone": "03001234567"}
+        )
+        self.assertEqual(phone_lookup.status_code, 400)
 
         # Reschedule to an open time and update notes.
         patched = self.client.patch(
             f"/api/bookings/{ref}",
             json={
-                "phone": "03001234567",
+                "management_token": booking["management_token"],
                 "start_time": "15:00",
                 "notes": "Moved to afternoon",
             },
         )
         self.assertEqual(patched.status_code, 200)
-        self.assertEqual(patched.json()["notes"], "Moved to afternoon")
+        self.assertNotIn("notes", patched.json())
+        session = self.TestingSession()
+        try:
+            row = session.query(Booking).filter_by(reference_code=ref).one()
+            self.assertEqual(row.notes, "Moved to afternoon")
+        finally:
+            session.close()
 
         # Cancel frees up VR capacity immediately.
         cancelled = self.client.post(
-            f"/api/bookings/{ref}/cancel", json={"phone": "03001234567"}
+            f"/api/bookings/{ref}/cancel",
+            json={"management_token": booking["management_token"]},
         )
         self.assertEqual(cancelled.status_code, 200)
         self.assertEqual(cancelled.json()["status"], "cancelled")
@@ -360,9 +520,9 @@ class GamingArenaAPITests(unittest.TestCase):
         # Modifying a cancelled booking fails cleanly.
         edit_cancelled = self.client.patch(
             f"/api/bookings/{ref}",
-            json={"phone": "03001234567", "notes": "Nope"},
+            json={"management_token": booking["management_token"], "notes": "Nope"},
         )
-        self.assertEqual(edit_cancelled.status_code, 400)
+        self.assertEqual(edit_cancelled.status_code, 403)
 
     def test_booking_validation_rejects_closed_hours(self) -> None:
         bad = self.client.post(
@@ -377,6 +537,58 @@ class GamingArenaAPITests(unittest.TestCase):
             },
         )
         self.assertEqual(bad.status_code, 422)
+
+    def test_past_start_times_return_validation_errors(self) -> None:
+        created = self.client.post(
+            "/api/bookings",
+            json={
+                "customer_name": "Future Booking",
+                "phone": "03001234567",
+                "requested_date": self.tomorrow,
+                "start_time": "18:00",
+                "items": [{"name": "ps5", "quantity": 1}],
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        booking = created.json()
+
+        with patch(
+            "app.services.bookings.venue_now",
+            return_value=datetime.combine(
+                self.today, time(20, 0), tzinfo=timezone.utc
+            ),
+        ):
+            availability = self.client.post(
+                "/api/bookings/availability",
+                json={
+                    "requested_date": self.today.isoformat(),
+                    "start_time": "18:00",
+                    "duration_hours": 1,
+                },
+            )
+            self.assertEqual(availability.status_code, 422)
+
+            create_past = self.client.post(
+                "/api/bookings",
+                json={
+                    "customer_name": "Past Booking",
+                    "phone": "03005556666",
+                    "requested_date": self.today.isoformat(),
+                    "start_time": "18:00",
+                    "items": [{"name": "xbox", "quantity": 1}],
+                },
+            )
+            self.assertEqual(create_past.status_code, 422)
+
+            reschedule_past = self.client.patch(
+                f"/api/bookings/{booking['reference_code']}",
+                json={
+                    "management_token": booking["management_token"],
+                    "requested_date": self.today.isoformat(),
+                    "start_time": "18:00",
+                },
+            )
+            self.assertEqual(reschedule_past.status_code, 422)
 
     def test_booking_window_cannot_extend_past_closing_time(self) -> None:
         bad = self.client.post(
@@ -431,8 +643,6 @@ class GamingArenaAPITests(unittest.TestCase):
         self.assertEqual(b2.status_code, 201, b2.text)
 
     def test_admin_session_auth(self) -> None:
-        from dataclasses import replace
-
         from app.config import settings as config_settings
 
         patched = replace(
@@ -488,6 +698,7 @@ class GamingArenaAPITests(unittest.TestCase):
 
             listed = self.client.get("/api/admin/bookings")
             self.assertEqual(listed.status_code, 200)
+            self.assertEqual(listed.json()["bookings"][0]["phone"], "03001234567")
             completed = self.client.get(
                 "/api/admin/bookings", params={"status": "completed"}
             )

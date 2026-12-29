@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     duration_hours INTEGER NOT NULL DEFAULT 1,
     status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
     notes TEXT NULL,
+    management_token_hash VARCHAR(64) NULL,
+    management_token_expires_at TIMESTAMPTZ NULL,
     currency VARCHAR(10) NOT NULL DEFAULT 'PKR',
     total_amount INTEGER NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -20,6 +22,11 @@ CREATE TABLE IF NOT EXISTS bookings (
     CONSTRAINT ck_bookings_total_amount CHECK (total_amount >= 0),
     CONSTRAINT ck_bookings_status CHECK (status IN ('confirmed', 'cancelled'))
 );
+
+ALTER TABLE bookings
+    ADD COLUMN IF NOT EXISTS management_token_hash VARCHAR(64);
+ALTER TABLE bookings
+    ADD COLUMN IF NOT EXISTS management_token_expires_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS ix_bookings_date_status
     ON bookings (requested_date, status);

@@ -72,6 +72,7 @@ def init_db(target_engine: Engine | None = None) -> tuple[bool, str]:
     try:
         with active_engine.begin() as connection:
             Base.metadata.create_all(bind=connection)
+            _migrate_booking_management_columns(connection)
         return True, f"Connected to {masked_database_target()}"
     except SQLAlchemyError as error:
         message = (
@@ -80,6 +81,40 @@ def init_db(target_engine: Engine | None = None) -> tuple[bool, str]:
         )
         logger.warning("%s (%s)", message, type(error).__name__)
         return False, message
+
+
+def _migrate_booking_management_columns(connection: Any) -> None:
+    """Add nullable customer-management fields to databases created by older releases."""
+    dialect = connection.dialect.name
+    if dialect == "postgresql":
+        connection.execute(
+            text(
+                "ALTER TABLE bookings "
+                "ADD COLUMN IF NOT EXISTS management_token_hash VARCHAR(64)"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE bookings "
+                "ADD COLUMN IF NOT EXISTS management_token_expires_at TIMESTAMPTZ"
+            )
+        )
+    elif dialect == "sqlite":
+        columns = {
+            row[1]
+            for row in connection.execute(text("PRAGMA table_info(bookings)"))
+        }
+        if "management_token_hash" not in columns:
+            connection.execute(
+                text("ALTER TABLE bookings ADD COLUMN management_token_hash VARCHAR(64)")
+            )
+        if "management_token_expires_at" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE bookings "
+                    "ADD COLUMN management_token_expires_at DATETIME"
+                )
+            )
 
 
 def check_db_health(target_engine: Engine | None = None) -> tuple[bool, str]:

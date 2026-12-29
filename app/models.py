@@ -52,6 +52,10 @@ class Booking(Base):
         String(20), nullable=False, default="confirmed", server_default="confirmed"
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    management_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    management_token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     currency: Mapped[str] = mapped_column(
         String(10), nullable=False, default="PKR", server_default="PKR"
     )
