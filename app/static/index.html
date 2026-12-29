@@ -78,7 +78,7 @@
               <h1>Your next game night starts here.</h1>
               <p>
                 Choose your setup, pick a start time, and build your booking. Bring your squad;
-                payment is due at the venue in PKR.
+                payment is due at the venue.
               </p>
               <div class="hero-actions">
                 <button type="button" class="btn btn-primary" id="heroBookBtn">
@@ -98,7 +98,7 @@
               </div>
             </div>
 
-            <div class="hero-art" aria-hidden="true">
+            <div class="hero-art" id="heroArt" aria-hidden="true">
               <span class="hero-art-kicker mono">GAMERARENA / YOUR NEXT RUN</span>
               <svg viewBox="0 0 560 360" role="presentation">
                 <defs>
@@ -115,22 +115,24 @@
                     <feGaussianBlur stdDeviation="18"/>
                   </filter>
                 </defs>
-                <ellipse cx="310" cy="298" rx="190" ry="28" fill="#ff263e" opacity=".34" filter="url(#heroGlow)"/>
-                <path d="M131 69 377 28q17-3 21 14l30 176q3 17-14 20l-246 41q-17 3-20-14L117 89q-3-17 14-20Z" fill="#080a10" stroke="#52596b" stroke-width="3"/>
-                <path d="m140 78 235-39 26 160-235 40z" fill="url(#heroScreen)"/>
-                <path d="m160 186 195-33" stroke="#fff" stroke-opacity=".72" stroke-width="2"/>
-                <path d="m176 166 48-63 30 36 42-71 59 82" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3"/>
-                <circle cx="293" cy="106" r="44" fill="#ff2e45" opacity=".28" filter="url(#heroGlow)"/>
-                <path d="M181 226 413 187l7 31-232 40z" fill="#111722"/>
-                <path d="M227 187 379 162" stroke="#fc354a" stroke-width="4" stroke-linecap="round"/>
-                <path d="M216 259q-21-5-29 12l-17 35q-7 16 10 21l44 8q18 3 23-15l8-29q4-18-14-24z" fill="url(#heroPad)" stroke="#687086" stroke-width="3"/>
-                <path d="M193 298h24m-12-12v24" stroke="#d6d9e3" stroke-width="4" stroke-linecap="round"/>
-                <circle cx="235" cy="292" r="4" fill="#ff3348"/><circle cx="247" cy="302" r="4" fill="#55e4f0"/>
-                <path d="m346 239 34-6 10 8q8 6 5 15l-9 24q-4 10-15 8l-29-4q-12-2-9-14l5-23q2-9 8-8Z" fill="url(#heroPad)" stroke="#687086" stroke-width="3"/>
-                <circle cx="360" cy="258" r="5" fill="#ff3348"/><circle cx="375" cy="255" r="5" fill="#55e4f0"/>
-                <path d="m277 262 35-6" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
-                <circle cx="459" cy="108" r="4" fill="#ff3045"/><circle cx="478" cy="133" r="2" fill="#f3f5fa" opacity=".65"/>
-                <path d="M452 169h53M465 182h31" stroke="#fff" stroke-opacity=".2"/>
+                <g class="hero-art-object">
+                  <ellipse class="hero-art-glow" cx="310" cy="298" rx="190" ry="28" fill="#ff263e" opacity=".34" filter="url(#heroGlow)"/>
+                  <path d="M131 69 377 28q17-3 21 14l30 176q3 17-14 20l-246 41q-17 3-20-14L117 89q-3-17 14-20Z" fill="#080a10" stroke="#52596b" stroke-width="3"/>
+                  <path d="m140 78 235-39 26 160-235 40z" fill="url(#heroScreen)"/>
+                  <path d="m160 186 195-33" stroke="#fff" stroke-opacity=".72" stroke-width="2"/>
+                  <path d="m176 166 48-63 30 36 42-71 59 82" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3"/>
+                  <circle cx="293" cy="106" r="44" fill="#ff2e45" opacity=".28" filter="url(#heroGlow)"/>
+                  <path d="M181 226 413 187l7 31-232 40z" fill="#111722"/>
+                  <path d="M227 187 379 162" stroke="#fc354a" stroke-width="4" stroke-linecap="round"/>
+                  <path d="M216 259q-21-5-29 12l-17 35q-7 16 10 21l44 8q18 3 23-15l8-29q4-18-14-24z" fill="url(#heroPad)" stroke="#687086" stroke-width="3"/>
+                  <path d="M193 298h24m-12-12v24" stroke="#d6d9e3" stroke-width="4" stroke-linecap="round"/>
+                  <circle cx="235" cy="292" r="4" fill="#ff3348"/><circle cx="247" cy="302" r="4" fill="#55e4f0"/>
+                  <path d="m346 239 34-6 10 8q8 6 5 15l-9 24q-4 10-15 8l-29-4q-12-2-9-14l5-23q2-9 8-8Z" fill="url(#heroPad)" stroke="#687086" stroke-width="3"/>
+                  <circle cx="360" cy="258" r="5" fill="#ff3348"/><circle cx="375" cy="255" r="5" fill="#55e4f0"/>
+                  <path d="m277 262 35-6" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
+                  <circle class="hero-status-dot" cx="459" cy="108" r="4" fill="#ff3045"/><circle cx="478" cy="133" r="2" fill="#f3f5fa" opacity=".65"/>
+                  <path d="M452 169h53M465 182h31" stroke="#fff" stroke-opacity=".2"/>
+                </g>
               </svg>
               <div class="hero-art-caption"><strong>MATCH READY</strong><span>Choose a setup. Pick a time. Lock it in.</span></div>
             </div>
@@ -149,8 +151,8 @@
                 <span class="stat-label">Playable Titles</span>
               </div>
               <div class="stat-card">
-                <span class="stat-value accent-text-emerald">PKR</span>
-                <span class="stat-label">Transparent Rates</span>
+                <span class="stat-value accent-text-emerald">Online</span>
+                <span class="stat-label">Easy Booking</span>
               </div>
             </div>
           </div>
@@ -181,7 +183,7 @@
                 <span class="step-index">3</span>
                 <div>
                   <strong>Lock in your run</strong>
-                  <span>Save your booking reference and private key. Pay at the venue in PKR.</span>
+                  <span>Save your booking reference and private key. Pay at the venue.</span>
                 </div>
               </li>
             </ol>
@@ -358,7 +360,7 @@
                 <span class="live-dot" id="chatLiveDot" aria-hidden="true"></span>
                 <div>
                   <strong id="agentTitle">Arena Sidekick</strong>
-                  <p class="agent-subtitle">English and Roman Urdu · <span id="chatMetaHours">1:00 PM – 3:00 AM · PKR</span></p>
+                  <p class="agent-subtitle">English and Roman Urdu · <span id="chatMetaHours">1:00 PM – 3:00 AM</span></p>
                 </div>
               </div>
               <div class="agent-header-actions">
@@ -535,6 +537,47 @@
         </button>
       </div>
     </aside>
+
+    <!-- ==================== GAME DETAILS MODAL ==================== -->
+    <div class="modal-backdrop hidden" id="gameModalBackdrop">
+      <div
+        class="modal modal-wide game-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gameModalTitle"
+        aria-describedby="gameModalDescription"
+      >
+        <div class="modal-header">
+          <div>
+            <span class="game-modal-kicker mono">GAME PROFILE</span>
+            <h3 id="gameModalTitle"></h3>
+          </div>
+          <button type="button" class="icon-btn" id="gameModalCloseBtn" aria-label="Close game details">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="game-modal-layout">
+          <div class="game-modal-art" id="gameModalArt">
+            <div class="game-modal-art-fallback" aria-hidden="true">
+              <span class="game-modal-art-label mono">GAMERARENA</span>
+              <strong id="gameModalArtTitle"></strong>
+              <span class="game-modal-art-stamp mono">PLAYABLE TITLE</span>
+            </div>
+            <img class="hidden" id="gameModalArtwork" alt="" />
+          </div>
+          <div class="game-modal-details">
+            <span class="game-modal-genre" id="gameModalGenre"></span>
+            <p class="modal-desc" id="gameModalDescription"></p>
+            <div class="game-modal-platforms">
+              <span>Playable on</span>
+              <div id="gameModalPlatformList"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== RESCHEDULE & EDIT NOTES MODAL ==================== -->
     <div class="modal-backdrop hidden" id="rescheduleModalBackdrop">

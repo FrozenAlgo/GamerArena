@@ -4,6 +4,29 @@
   const MINE_STORAGE_KEY = "gamerarena_reservations_v1";
   const MANAGEMENT_TOKENS_KEY = "gamerarena_management_tokens_v1";
 
+  const GAME_SUMMARIES = {
+    Minecraft: "Explore, build, and craft in a block-based world, solo or with friends.",
+    Fortnite: "Drop into a battle royale, gather gear, and try to outlast every other squad.",
+    "Grand Theft Auto V": "Explore Los Santos in a story-driven open-world action game.",
+    "EA Sports FC 26": "Play football matches, build a squad, and compete across multiple modes.",
+    "Call of Duty: Black Ops 7": "A first-person shooter with campaign, multiplayer, and co-op modes.",
+    Roblox: "Discover a huge collection of player-created games and experiences.",
+    "Rocket League": "Score goals in fast-paced football matches played with rocket-powered cars.",
+    Valorant: "Compete in a 5v5 tactical shooter where agents bring unique abilities.",
+    "Counter-Strike 2": "A team-based tactical shooter centered on objective rounds and precise aim.",
+    "League of Legends": "Team up in a 5v5 battle arena and work together to destroy the enemy Nexus.",
+    "Apex Legends": "Join a squad-based battle royale featuring distinct Legends and abilities.",
+    "Overwatch 2": "Play a team-based hero shooter with objective-focused matches.",
+    "Forza Horizon 5": "Race across an open-world Mexico, collect cars, and take on driving events.",
+    "Rainbow Six Siege": "A tactical 5v5 shooter built around operators, gadgets, and destructible environments.",
+    "Elden Ring": "Explore the Lands Between in an open-world action RPG with challenging combat.",
+    "Red Dead Redemption 2": "Experience a story-driven Western adventure across a vast open world.",
+    "Marvel's Spider-Man 2": "Swing through New York as Peter Parker and Miles Morales in a superhero adventure.",
+    "God of War Ragnarök": "Join Kratos and Atreus on a Norse-inspired action-adventure journey.",
+    "Tekken 8": "Compete in a 3D fighting game with a large roster and combo-based battles.",
+    "Mortal Kombat 1": "Fight in a rebooted Mortal Kombat universe with cinematic story and one-on-one combat.",
+  };
+
   const state = {
     catalog: null,
     health: null,
@@ -323,7 +346,7 @@
       $("venueNameTop").textContent = catalog.venue_name;
       $("venueHoursTop").textContent = catalog.opening_hours.replace(" (venue-local time)", "");
       $("heroHours").textContent = catalog.opening_hours;
-      $("chatMetaHours").textContent = `${catalog.opening_hours.replace(" (venue-local time)", "")} · ${catalog.currency}`;
+      $("chatMetaHours").textContent = catalog.opening_hours.replace(" (venue-local time)", "");
       $("statStations").textContent = catalog.games.length;
       const totalUnits = catalog.games.reduce((sum, s) => sum + s.capacity, 0);
       $("statUnits").textContent = totalUnits;
@@ -542,6 +565,48 @@
       .join("");
   }
 
+  function openGameModal(title) {
+    const game = state.catalog?.game_library.find((item) => item.title === title);
+    if (!game) return;
+
+    rememberFocus();
+    $("gameModalTitle").textContent = game.title;
+    $("gameModalArtTitle").textContent = game.title;
+    $("gameModalGenre").textContent = game.genre;
+    $("gameModalDescription").textContent =
+      GAME_SUMMARIES[game.title] || `${game.genre} game available on ${game.platforms.join(", ")}.`;
+    $("gameModalPlatformList").innerHTML = game.platforms
+      .map((platform) => {
+        const platformClass =
+          platform.toLowerCase() === "pc"
+            ? "plat-pc"
+            : platform.toLowerCase() === "xbox"
+              ? "plat-xbox"
+              : "";
+        return `<span class="platform-pill ${platformClass}">${escapeHtml(platform)}</span>`;
+      })
+      .join("");
+
+    const artwork = $("gameModalArtwork");
+    $("gameModalArt").classList.remove("has-artwork");
+    artwork.classList.add("hidden");
+    artwork.alt = `${game.title} artwork`;
+    artwork.src = `/api/game-artwork?title=${encodeURIComponent(game.title)}&v=2`;
+    artwork.dataset.requestedUrl = artwork.src;
+    $("gameModalBackdrop").classList.remove("hidden");
+    $("gameModalCloseBtn").focus();
+  }
+
+  function closeGameModal() {
+    $("gameModalBackdrop").classList.add("hidden");
+    const artwork = $("gameModalArtwork");
+    $("gameModalArt").classList.remove("has-artwork");
+    artwork.removeAttribute("src");
+    delete artwork.dataset.requestedUrl;
+    artwork.classList.add("hidden");
+    restoreFocus();
+  }
+
   function renderGames() {
     if (!state.catalog) return;
     const q = state.searchQuery.trim().toLowerCase();
@@ -562,7 +627,21 @@
     $("gamesGrid").innerHTML = filtered
       .map(
         (game) => `
-          <article class="game-tile">
+          <article
+            class="game-tile"
+            role="button"
+            tabindex="0"
+            aria-haspopup="dialog"
+            data-game-title="${escapeHtml(game.title)}"
+          >
+            <img
+              class="game-artwork"
+              src="/api/game-artwork?title=${encodeURIComponent(game.title)}&v=2"
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              decoding="async"
+            >
             <strong>${escapeHtml(game.title)}</strong>
             <div class="game-meta">
               <span class="genre-tag">${escapeHtml(game.genre)}</span>
@@ -1295,6 +1374,50 @@
 
   /* ==================== EVENTS & INIT ==================== */
   function wireEvents() {
+    const heroArt = $("heroArt");
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    heroArt.addEventListener("pointermove", (event) => {
+      if (prefersReducedMotion || event.pointerType !== "mouse") return;
+      const bounds = heroArt.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) / bounds.width;
+      const y = (event.clientY - bounds.top) / bounds.height;
+      heroArt.style.setProperty("--hero-glow-x", `${(x * 100).toFixed(1)}%`);
+      heroArt.style.setProperty("--hero-glow-y", `${(y * 100).toFixed(1)}%`);
+      heroArt.style.setProperty("--hero-tilt-x", `${((0.5 - y) * 4).toFixed(2)}deg`);
+      heroArt.style.setProperty("--hero-tilt-y", `${((x - 0.5) * 6).toFixed(2)}deg`);
+    });
+    heroArt.addEventListener("pointerleave", () => {
+      heroArt.style.removeProperty("--hero-glow-x");
+      heroArt.style.removeProperty("--hero-glow-y");
+      heroArt.style.removeProperty("--hero-tilt-x");
+      heroArt.style.removeProperty("--hero-tilt-y");
+    });
+
+    $("gamesGrid").addEventListener(
+      "error",
+      (event) => {
+        const image = event.target;
+        if (image instanceof HTMLImageElement && image.classList.contains("game-artwork")) {
+          image.remove();
+        }
+      },
+      true
+    );
+    $("gameModalArtwork").addEventListener("load", (event) => {
+      const artwork = event.currentTarget;
+      if (artwork.currentSrc === artwork.dataset.requestedUrl) {
+        artwork.classList.remove("hidden");
+        $("gameModalArt").classList.add("has-artwork");
+      }
+    });
+    $("gameModalArtwork").addEventListener("error", (event) => {
+      const artwork = event.currentTarget;
+      if (artwork.currentSrc === artwork.dataset.requestedUrl) {
+        artwork.classList.add("hidden");
+        $("gameModalArt").classList.remove("has-artwork");
+      }
+    });
+
     $("brandHome").addEventListener("click", (e) => {
       e.preventDefault();
       switchTab("explore");
@@ -1402,6 +1525,21 @@
     $("gameSearchInput").addEventListener("input", (e) => {
       state.searchQuery = e.target.value;
       renderGames();
+    });
+    $("gamesGrid").addEventListener("click", (event) => {
+      const tile = event.target.closest("[data-game-title]");
+      if (tile) openGameModal(tile.dataset.gameTitle);
+    });
+    $("gamesGrid").addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const tile = event.target.closest("[data-game-title]");
+      if (!tile) return;
+      event.preventDefault();
+      openGameModal(tile.dataset.gameTitle);
+    });
+    $("gameModalCloseBtn").addEventListener("click", closeGameModal);
+    $("gameModalBackdrop").addEventListener("click", (event) => {
+      if (event.target === $("gameModalBackdrop")) closeGameModal();
     });
 
     // Checkout form
@@ -1532,6 +1670,7 @@
       if (!$("cancelModalBackdrop").classList.contains("hidden")) closeCancelModal();
       else if (!$("rescheduleModalBackdrop").classList.contains("hidden")) closeRescheduleModal();
       else if (!$("receiptModalBackdrop").classList.contains("hidden")) closeReceiptModal();
+      else if (!$("gameModalBackdrop").classList.contains("hidden")) closeGameModal();
       else if (!$("cartDrawer").classList.contains("hidden")) closeCartDrawer();
       else if (!$("agentPanel").classList.contains("hidden")) closeAgent();
     });

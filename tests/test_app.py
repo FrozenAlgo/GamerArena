@@ -4,7 +4,7 @@ import json
 import unittest
 from dataclasses import replace
 from datetime import datetime, time, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -13,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.config import normalize_database_url, settings as app_settings, venue_today
 from app.db import Base, get_db, init_db
-from app.main import app
+from app.main import _steam_game_artwork_url, app
 from app.models import Booking
 from app.services.assistant import build_system_prompt, test_parse_helper
 
@@ -62,6 +62,54 @@ class GamingArenaAPITests(unittest.TestCase):
             normalize_database_url("postgresql+psycopg://u:p@host:5432/db"),
             "postgresql+psycopg://u:p@host:5432/db",
         )
+
+    def test_game_artwork_uses_matching_steam_result(self) -> None:
+        image_url = "https://shared.akamai.steamstatic.com/store_item_assets/example.jpg"
+        response = Mock()
+        response.json.return_value = {
+            "items": [
+                {
+                    "name": "ELDEN RING NIGHTREIGN",
+                    "tiny_image": "https://shared.akamai.steamstatic.com/wrong.jpg",
+                },
+                {"name": "ELDEN RING", "tiny_image": image_url},
+            ]
+        }
+        _steam_game_artwork_url.cache_clear()
+        try:
+            with patch("app.main.requests.get", return_value=response):
+                self.assertEqual(_steam_game_artwork_url("Elden Ring"), image_url)
+            response.json.return_value = {
+                "items": [
+                    {
+                        "name": "Minecraft Dungeons",
+                        "tiny_image": "https://shared.akamai.steamstatic.com/wrong.jpg",
+                    }
+                ]
+            }
+            with patch("app.main.requests.get", return_value=response):
+                self.assertIsNone(_steam_game_artwork_url("Minecraft"))
+        finally:
+            _steam_game_artwork_url.cache_clear()
+
+    def test_game_artwork_endpoint_redirects_and_rejects_unknown_titles(self) -> None:
+        image_url = "https://shared.akamai.steamstatic.com/store_item_assets/example.jpg"
+        with patch("app.main._steam_game_artwork_url", return_value=image_url):
+            response = self.client.get(
+                "/api/game-artwork",
+                params={"title": "Elden Ring"},
+                follow_redirects=False,
+            )
+        self.assertEqual(response.status_code, 307)
+        self.assertEqual(response.headers["location"], image_url)
+
+        with patch("app.main._steam_game_artwork_url") as artwork_lookup:
+            response = self.client.get(
+                "/api/game-artwork",
+                params={"title": "Unlisted game"},
+            )
+        self.assertEqual(response.status_code, 404)
+        artwork_lookup.assert_not_called()
 
     def test_existing_database_gets_management_key_columns(self) -> None:
         legacy_engine = create_engine("sqlite://")

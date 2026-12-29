@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 import requests
@@ -231,6 +234,82 @@ def get_catalog() -> GameCatalog:
             )
             for game in GAME_LIBRARY
         ],
+    )
+
+
+STEAM_ARTWORK_ALIASES = {
+    "Grand Theft Auto V": ("Grand Theft Auto V Enhanced",),
+    "Rainbow Six Siege": ("Tom Clancy's Rainbow Six Siege",),
+}
+
+
+@lru_cache(maxsize=64)
+def _steam_game_artwork_url(title: str) -> str | None:
+    response = requests.get(
+        "https://store.steampowered.com/api/storesearch/",
+        params={"term": title, "cc": "us", "l": "english"},
+        timeout=(3, 8),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict):
+        return None
+
+    items = payload.get("items")
+    if not isinstance(items, list):
+        return None
+
+    def normalize_title(value: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+
+    accepted_names = {normalize_title(title)}
+    accepted_names.update(
+        normalize_title(alias)
+        for alias in STEAM_ARTWORK_ALIASES.get(title, ())
+    )
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_name = item.get("name")
+        image_url = item.get("tiny_image")
+        if not isinstance(item_name, str) or not isinstance(image_url, str):
+            continue
+
+        normalized_name = normalize_title(item_name)
+        if normalized_name not in accepted_names:
+            continue
+
+        parsed_url = urlparse(image_url)
+        if (
+            parsed_url.scheme == "https"
+            and parsed_url.hostname
+            and (
+                parsed_url.hostname == "steamstatic.com"
+                or parsed_url.hostname.endswith(".steamstatic.com")
+            )
+        ):
+            return image_url
+    return None
+
+
+@app.get("/api/game-artwork", tags=["Catalog"])
+def get_game_artwork(title: str = Query(..., min_length=1, max_length=100)) -> Response:
+    if title not in GAME_TITLES:
+        raise HTTPException(status_code=404, detail="Game not found.")
+
+    try:
+        image_url = _steam_game_artwork_url(title)
+    except (requests.RequestException, ValueError) as error:
+        logger.warning("Steam artwork lookup failed for %s: %s", title, error)
+        raise HTTPException(
+            status_code=502, detail="Game artwork provider is unavailable."
+        ) from error
+
+    if image_url is None:
+        raise HTTPException(status_code=404, detail="Artwork is not available.")
+    return RedirectResponse(
+        image_url,
+        headers={"Cache-Control": "no-store"},
     )
 
 
