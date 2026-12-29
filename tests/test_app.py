@@ -649,7 +649,7 @@ class GamingArenaAPITests(unittest.TestCase):
             config_settings,
             admin_username="admin",
             admin_password="secret123",
-            session_secret="test-session-secret",
+            session_secret="test-session-secret-long-enough-for-production",
             admin_session_ttl_minutes=60,
         )
         past_booking = self.client.post(
@@ -721,7 +721,8 @@ class GamingArenaAPITests(unittest.TestCase):
 
         for disabled_settings in (
             replace(patched, session_secret=None),
-            replace(patched, app_env="production"),
+            replace(patched, admin_password=None),
+            replace(patched, app_env="production", session_secret="too-short"),
         ):
             with patch("app.auth.settings", disabled_settings), patch(
                 "app.main.settings", disabled_settings
@@ -731,6 +732,24 @@ class GamingArenaAPITests(unittest.TestCase):
                     json={"username": "admin", "password": "secret123"},
                 )
                 self.assertEqual(disabled_login.status_code, 503)
+
+        production_settings = replace(patched, app_env="production")
+        with patch("app.auth.settings", production_settings), patch(
+            "app.main.settings", production_settings
+        ):
+            production_login = self.client.post(
+                "/api/admin/login",
+                json={"username": "admin", "password": "secret123"},
+            )
+            self.assertEqual(production_login.status_code, 200, production_login.text)
+            self.assertIn("secure", production_login.headers["set-cookie"].lower())
+
+            session_token = production_login.cookies["ga_admin_session"]
+            production_me = self.client.get(
+                "/api/admin/me",
+                headers={"Authorization": f"Bearer {session_token}"},
+            )
+            self.assertEqual(production_me.status_code, 200, production_me.text)
 
     def test_assistant_prompt_and_response_normalization(self) -> None:
         prompt = build_system_prompt()

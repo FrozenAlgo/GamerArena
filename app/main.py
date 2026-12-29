@@ -84,8 +84,8 @@ ADMIN_DIR = Path(__file__).resolve().parent / "admin"
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if not settings.admin_login_enabled:
         logger.error(
-            "Admin login is disabled: set SESSION_SECRET and use APP_ENV other "
-            "than production to enable it."
+            "Admin login is disabled: configure ADMIN_PASSWORD and SESSION_SECRET. "
+            "In production, SESSION_SECRET must be at least 32 characters."
         )
     connected, message = init_db()
     if connected:
@@ -458,14 +458,15 @@ def admin_login(
     check_login_rate_limit(client)
     if not settings.admin_login_enabled or not settings.admin_password:
         logger.error(
-            "Admin login is disabled: production deployments or missing "
-            "SESSION_SECRET are not permitted to issue admin sessions."
+            "Admin login is disabled: configure ADMIN_PASSWORD and SESSION_SECRET. "
+            "In production, SESSION_SECRET must be at least 32 characters."
         )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
-                "Admin login is disabled in production and requires SESSION_SECRET "
-                "and ADMIN_PASSWORD."
+                "Admin login is not configured. Set ADMIN_PASSWORD and "
+                "SESSION_SECRET; in production, SESSION_SECRET must be at least "
+                "32 characters."
             ),
         )
     if not authenticate_admin(payload.username, payload.password):
@@ -482,7 +483,10 @@ def admin_login(
         max_age=expires_in,
         httponly=True,
         samesite="lax",
-        secure=request.url.scheme == "https",
+        secure=(
+            settings.app_env.lower() == "production"
+            or request.url.scheme == "https"
+        ),
         path="/",
     )
     return {"authenticated": True, "username": payload.username, "expires_in": expires_in}

@@ -82,7 +82,7 @@ DISABLE_DOCS=0
 
 `API_KEY`, `MODEL`, and `BASE_URL` aliases are also supported automatically. `postgres://` and `postgresql://` URLs are auto-normalized to `postgresql+psycopg://` for SQLAlchemy 2.x.
 
-> Never commit `.env` — it is already in `.gitignore`. Admin login is disabled in production and whenever `SESSION_SECRET` is missing. Set `DISABLE_DOCS=1` to hide `/docs`, `/redoc`, and `/openapi.json`.
+> Never commit `.env` — it is already in `.gitignore`. Admin login requires both `ADMIN_PASSWORD` and `SESSION_SECRET`; in production, `SESSION_SECRET` must be at least 32 characters. Set `DISABLE_DOCS=1` to hide `/docs`, `/redoc`, and `/openapi.json`.
 
 ### 4. Run the app
 
@@ -103,7 +103,7 @@ The admin console is protected by session-based authentication:
 - Tokens may also be sent as `Authorization: Bearer <token>` or `X-Admin-Token: <token>` for API clients.
 - Logout clears the cookie; there is no server-side session store.
 - Failed logins are rate-limited in memory (5 attempts per 5-minute window per client).
-- Admin API endpoints return `401` without a valid session and `503` when `ADMIN_PASSWORD` is not configured.
+- Admin API endpoints return `401` without a valid session and `503` when admin login is not safely configured.
 
 The legacy API-key header check was removed — the Gemini key is **never** used to authorize admin access.
 
@@ -144,7 +144,7 @@ The legacy API-key header check was removed — the Gemini key is **never** used
 ## Before Deployment
 
 - Set `APP_HOST=0.0.0.0` when the deployment platform must expose the server outside its container; `python run.py` disables auto-reload when `APP_ENV=production`.
-- Admin login is intentionally disabled when `APP_ENV=production`. Do not deploy expecting staff to use the admin console until a production-safe admin authentication policy is implemented.
+- Set `APP_ENV=production`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and a persistent, randomly generated `SESSION_SECRET` of at least 32 characters to enable the admin console. Production admin session cookies are marked `Secure`.
 - Supply and verify the real venue address, customer support contact, cancellation policy, current equipment capabilities, game inventory, and rates. These are not available in the repository; the site and assistant should not guess them.
 - Use a managed PostgreSQL database and production-only credentials. The hard-coded Docker Compose database credentials are for local development only.
 

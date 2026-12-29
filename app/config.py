@@ -71,7 +71,12 @@ class Settings:
 
     @property
     def admin_login_enabled(self) -> bool:
-        return self.app_env.lower() != "production" and bool(self.session_secret)
+        if not self.admin_password or not self.session_secret:
+            return False
+        return (
+            self.app_env.lower() != "production"
+            or len(self.session_secret) >= 32
+        )
 
 
 def load_settings() -> Settings:

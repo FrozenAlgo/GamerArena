@@ -185,8 +185,9 @@ def require_admin(request: Request) -> str:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
-                "Admin login is disabled in production and requires SESSION_SECRET "
-                "and ADMIN_PASSWORD."
+                "Admin login is not configured. Set ADMIN_PASSWORD and "
+                "SESSION_SECRET; in production, SESSION_SECRET must be at least "
+                "32 characters."
             ),
         )
     token = extract_session_token(request)
