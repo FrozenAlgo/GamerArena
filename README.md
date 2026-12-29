@@ -9,7 +9,7 @@ Customers browse the station catalog and game library, check live floor capacity
 - **Live floor availability** — per-station capacity for any date/time/duration window, midnight-safe.
 - **Booking cart** — quantities per station with the selected slot duration shown in the item details.
 - **Reservation self-service** — customer receipt modal, reschedule, notes, and cancellation using the booking phone number.
-- **AI assistant** — Gemini-powered multi-turn chat at the bottom of the booking page, with cart-ready estimates and unavailable-item notices; limited to 20 requests per IP every five minutes.
+- **AI assistant** — Gemini-powered multi-turn chat in a bottom-right floating panel, with cart-ready estimates and unavailable-item notices; limited to 20 requests per IP every five minutes.
 - **Admin console** — session-based login, booking stats, filters (reference, exact phone, date, upcoming, completed, cancelled), booking detail view, and cancellation with confirmation.
 - **Pricing in PKR** — hourly stations multiply their rate by quantity and booking duration; session stations remain flat per session. Rates live in `app/catalog.py`.
 

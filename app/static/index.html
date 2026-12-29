@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Mulish:wght@700;800&family=Spline+Sans+Mono:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bitcount+Single:wght@100..900&family=Google+Sans+Code:wght@300..800&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/static/styles.css" />
@@ -34,11 +34,13 @@
           </a>
 
           <nav class="nav-tabs" aria-label="Primary navigation">
-            <button type="button" class="nav-tab active" data-tab="explore" aria-current="page">
-              Floor
+            <button type="button" class="nav-tab active" data-tab="explore" aria-current="page" title="Floor">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5z"/><path d="M9 21v-7h6v7"/></svg>
+              <span>Floor</span>
             </button>
-            <button type="button" class="nav-tab" data-tab="bookings">
-              Reservations
+            <button type="button" class="nav-tab" data-tab="bookings" title="Reservations">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+              <span>Reservations</span>
             </button>
           </nav>
 
@@ -94,6 +96,43 @@
                   <span>Ask the agent</span>
                 </button>
               </div>
+            </div>
+
+            <div class="hero-art" aria-hidden="true">
+              <span class="hero-art-kicker mono">GAMERARENA / PLAY ZONE 01</span>
+              <svg viewBox="0 0 560 360" role="presentation">
+                <defs>
+                  <linearGradient id="heroScreen" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#ff3348"/>
+                    <stop offset=".52" stop-color="#78213f"/>
+                    <stop offset="1" stop-color="#131a28"/>
+                  </linearGradient>
+                  <linearGradient id="heroPad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#3a4255"/>
+                    <stop offset="1" stop-color="#10141e"/>
+                  </linearGradient>
+                  <filter id="heroGlow" x="-60%" y="-60%" width="220%" height="220%">
+                    <feGaussianBlur stdDeviation="18"/>
+                  </filter>
+                </defs>
+                <ellipse cx="310" cy="298" rx="190" ry="28" fill="#ff263e" opacity=".34" filter="url(#heroGlow)"/>
+                <path d="M131 69 377 28q17-3 21 14l30 176q3 17-14 20l-246 41q-17 3-20-14L117 89q-3-17 14-20Z" fill="#080a10" stroke="#52596b" stroke-width="3"/>
+                <path d="m140 78 235-39 26 160-235 40z" fill="url(#heroScreen)"/>
+                <path d="m160 186 195-33" stroke="#fff" stroke-opacity=".72" stroke-width="2"/>
+                <path d="m176 166 48-63 30 36 42-71 59 82" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3"/>
+                <circle cx="293" cy="106" r="44" fill="#ff2e45" opacity=".28" filter="url(#heroGlow)"/>
+                <path d="M181 226 413 187l7 31-232 40z" fill="#111722"/>
+                <path d="M227 187 379 162" stroke="#fc354a" stroke-width="4" stroke-linecap="round"/>
+                <path d="M216 259q-21-5-29 12l-17 35q-7 16 10 21l44 8q18 3 23-15l8-29q4-18-14-24z" fill="url(#heroPad)" stroke="#687086" stroke-width="3"/>
+                <path d="M193 298h24m-12-12v24" stroke="#d6d9e3" stroke-width="4" stroke-linecap="round"/>
+                <circle cx="235" cy="292" r="4" fill="#ff3348"/><circle cx="247" cy="302" r="4" fill="#55e4f0"/>
+                <path d="m346 239 34-6 10 8q8 6 5 15l-9 24q-4 10-15 8l-29-4q-12-2-9-14l5-23q2-9 8-8Z" fill="url(#heroPad)" stroke="#687086" stroke-width="3"/>
+                <circle cx="360" cy="258" r="5" fill="#ff3348"/><circle cx="375" cy="255" r="5" fill="#55e4f0"/>
+                <path d="m277 262 35-6" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
+                <circle cx="459" cy="108" r="4" fill="#ff3045"/><circle cx="478" cy="133" r="2" fill="#f3f5fa" opacity=".65"/>
+                <path d="M452 169h53M465 182h31" stroke="#fff" stroke-opacity=".2"/>
+              </svg>
+              <div class="hero-art-caption"><strong>READY WHEN YOU ARE</strong><span>Choose your setup. Lock your slot.</span></div>
             </div>
 
             <div class="hero-stats" aria-label="Venue highlights">
@@ -310,25 +349,42 @@
           <div class="bookings-list" id="bookingsList"></div>
         </section>
 
-        <section class="section" id="bookingAssistant" aria-labelledby="bookingAssistantTitle">
-          <div class="section-header section-header-wrap">
-            <div>
-              <h2 id="bookingAssistantTitle">Booking Assistant</h2>
-              <p>Ask about stations, prices, or group bookings. Estimates can go straight into your cart.</p>
-            </div>
-            <span class="meta-mono" id="chatMetaHours">1:00 PM – 3:00 AM · PKR</span>
-          </div>
-          <div class="chat-panel" id="agentPanel">
+        <div class="agent-widget">
+          <button
+            type="button"
+            class="agent-fab"
+            id="agentFab"
+            aria-label="Open booking assistant"
+            aria-expanded="false"
+            aria-controls="agentPanel"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 8V4H8" />
+              <rect x="4" y="8" width="16" height="12" rx="2" />
+              <path d="M2 14h2M20 14h2M9 13v2M15 13v2" />
+            </svg>
+          </button>
+          <section class="chat-panel agent-panel hidden" id="agentPanel" aria-label="Booking assistant">
             <header class="chat-header">
               <div class="chat-header-title">
                 <span class="live-dot" id="chatLiveDot" aria-hidden="true"></span>
-                <strong id="agentTitle">English and Roman Urdu</strong>
+                <div>
+                  <strong id="agentTitle">Booking Assistant</strong>
+                  <p class="agent-subtitle">English and Roman Urdu · <span id="chatMetaHours">1:00 PM – 3:00 AM · PKR</span></p>
+                </div>
               </div>
-              <button type="button" class="icon-btn" id="clearChatBtn" aria-label="Clear conversation">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
-                </svg>
-              </button>
+              <div class="agent-header-actions">
+                <button type="button" class="icon-btn" id="clearChatBtn" aria-label="Clear conversation">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn" id="closeAgentBtn" aria-label="Close booking assistant">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
             </header>
 
             <div class="agent-prompts" id="quickPrompts">
@@ -363,8 +419,8 @@
                 </svg>
               </button>
             </form>
-          </div>
-        </section>
+          </section>
+        </div>
       </main>
 
       <!-- Fixed Mobile Bottom Navigation Bar -->

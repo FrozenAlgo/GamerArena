@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Mulish:wght@700;800&family=Spline+Sans+Mono:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bitcount+Single:wght@100..900&family=Google+Sans+Code:wght@300..800&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/static/styles.css" />
@@ -317,6 +317,398 @@
         font-size: 12px;
       }
 
+      .admin-rail-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 100%;
+        margin: 24px 0 auto;
+      }
+
+      .admin-rail-nav a {
+        min-height: 48px;
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-variant);
+        border: 1px solid transparent;
+        border-radius: 12px;
+        transition: color var(--t-fast), background var(--t-fast), border-color var(--t-fast);
+      }
+
+      .admin-rail-nav a:hover,
+      .admin-rail-nav a:focus-visible {
+        color: var(--primary);
+        background: var(--surface-high);
+        border-color: var(--border);
+      }
+
+      .admin-rail-nav svg { width: 20px; height: 20px; }
+
+      .admin-heading {
+        margin: 0 0 20px;
+      }
+
+      .admin-heading .eyebrow {
+        margin: 0 0 8px;
+      }
+
+      .admin-heading h1 {
+        margin: 0;
+        font: 800 clamp(24px, 3vw, 36px)/1.1 var(--font-display);
+        letter-spacing: -.04em;
+      }
+
+      .admin-heading p {
+        margin: 8px 0 0;
+        color: var(--on-surface-variant);
+      }
+
+      .admin-rail-actions .btn { width: 100%; }
+
+      .admin-shell .topbar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: 82px;
+        z-index: 40;
+        border-right: 1px solid var(--border);
+        border-bottom: 0;
+        background: rgba(8, 10, 15, .96);
+        backdrop-filter: blur(18px);
+      }
+
+      .admin-shell .topbar-inner {
+        min-height: 100%;
+        height: 100%;
+        padding: 18px 10px 20px;
+        flex-direction: column;
+        justify-content: flex-start;
+        gap: 18px;
+      }
+
+      .admin-shell .brand {
+        justify-content: center;
+        width: 100%;
+      }
+
+      .admin-shell .brand-text { display: none; }
+
+      .admin-shell .brand-mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 15px;
+        background: linear-gradient(145deg, #ff4658, #b80f28);
+        color: #fff;
+        box-shadow: 0 8px 26px rgba(238, 35, 59, .25);
+      }
+
+      .admin-shell .topbar-actions {
+        width: 100%;
+        margin-top: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 9px;
+      }
+
+      .admin-shell .topbar-actions .status-pill {
+        justify-content: center;
+        padding: 8px 4px;
+      }
+
+      .admin-shell .topbar-actions .btn {
+        width: 100%;
+        min-height: 44px;
+        padding: 6px 3px;
+        font-size: 9px;
+        white-space: normal;
+      }
+
+      .admin-rail-nav { margin: 4px 0 12px; }
+
+      .admin-main {
+        width: min(1540px, calc(100% - 82px));
+        max-width: 1540px;
+        margin: 0 0 0 82px;
+        padding: 36px clamp(22px, 3.2vw, 52px) 72px;
+      }
+
+      .admin-heading {
+        position: relative;
+        padding: 3px 0 20px 17px;
+      }
+
+      .admin-heading::before {
+        content: "";
+        position: absolute;
+        inset: 5px auto 23px 0;
+        width: 3px;
+        border-radius: 3px;
+        background: var(--primary);
+        box-shadow: 0 0 18px rgba(255, 59, 78, .35);
+      }
+
+      .admin-heading .eyebrow {
+        display: inline-block;
+        padding: 4px 7px;
+        border: 1px solid rgba(255, 59, 78, .22);
+        border-radius: 4px;
+        background: rgba(237, 35, 59, .08);
+        color: #ff6574;
+        font-size: 9px;
+        letter-spacing: .12em;
+      }
+
+      .stats-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 11px;
+      }
+
+      .stats-grid .stat-card {
+        position: relative;
+        min-height: 118px;
+        padding: 16px;
+        overflow: hidden;
+        border-color: rgba(149, 164, 186, .14);
+        border-radius: 11px;
+        background: linear-gradient(145deg, #141b27, #0d1119);
+      }
+
+      .stats-grid .stat-card::after {
+        content: "";
+        position: absolute;
+        width: 72px;
+        height: 72px;
+        right: -24px;
+        bottom: -34px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 59, 78, .18);
+        box-shadow: 0 0 0 12px rgba(255, 59, 78, .025);
+      }
+
+      .stats-grid .stat-card span {
+        font-size: 10px;
+        letter-spacing: .07em;
+        text-transform: uppercase;
+      }
+
+      .stats-grid .stat-card strong {
+        color: var(--on-surface);
+        font-size: 25px;
+      }
+
+      .stats-grid .stat-card small { font-size: 10px; }
+
+      .stats-grid .stat-card:nth-child(2) strong,
+      .stats-grid .stat-card:nth-child(5) strong { color: #ff5264; }
+
+      .stats-grid .stat-card:nth-child(3) strong { color: #53e5f4; }
+      .stats-grid .stat-card:nth-child(6) strong { color: #a7f36b; }
+
+      .table-toolbar h2 {
+        font-size: 21px;
+        letter-spacing: -.03em;
+      }
+
+      .filter-bar {
+        padding: 12px;
+        border-color: var(--border);
+        border-radius: 10px;
+        background: #0c1119;
+      }
+
+      .filter-bar input,
+      .filter-bar select {
+        min-height: 40px;
+        border-color: rgba(151, 167, 190, .19);
+        border-radius: 7px;
+        background: #090d14;
+      }
+
+      .table-wrap {
+        border-color: rgba(149, 164, 186, .14);
+        border-radius: 10px;
+        background: #0c1119;
+      }
+
+      table.admin-table { min-width: 960px; }
+
+      .admin-table th {
+        padding: 13px 12px;
+        background: #111824;
+        color: #8996aa;
+        font-size: 9px;
+        letter-spacing: .1em;
+      }
+
+      .admin-table td {
+        padding: 13px 12px;
+        border-bottom-color: rgba(149, 164, 186, .1);
+        color: #d7dce6;
+        font-size: 12px;
+      }
+
+      .admin-table tbody tr { transition: background var(--t-fast); }
+      .admin-table tbody tr:hover { background: rgba(255,255,255,.025); }
+
+      .item-pill {
+        border-color: rgba(149, 164, 186, .13);
+        border-radius: 5px;
+        background: #171f2c;
+        color: #c4ccda;
+      }
+
+      .admin-modal-backdrop { backdrop-filter: blur(8px); }
+
+      .admin-modal {
+        border-color: rgba(149, 164, 186, .2);
+        border-radius: 14px;
+        background: linear-gradient(145deg, #161d29, #0c1119);
+      }
+
+      .detail-grid div {
+        border-color: rgba(149, 164, 186, .13);
+        border-radius: 8px;
+        background: #0b1018;
+      }
+
+      .login-wrap {
+        position: relative;
+        overflow: hidden;
+        background:
+          radial-gradient(ellipse at 18% 15%, rgba(255, 41, 63, .18), transparent 35%),
+          radial-gradient(ellipse at 84% 90%, rgba(40, 90, 130, .14), transparent 38%),
+          var(--surface);
+      }
+
+      .login-wrap::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: .14;
+        background-image: linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px);
+        background-size: 42px 42px;
+        mask-image: radial-gradient(ellipse at center, #000, transparent 75%);
+      }
+
+      .login-card {
+        position: relative;
+        width: min(440px, 100%);
+        padding: 34px;
+        border-color: rgba(149, 164, 186, .19);
+        border-radius: 16px;
+        background: linear-gradient(145deg, rgba(20, 27, 39, .98), rgba(11, 15, 23, .98));
+        box-shadow: 0 30px 90px rgba(0, 0, 0, .48);
+      }
+
+      .login-card .brand-text { display: flex; }
+
+      .login-card .brand-mark {
+        border-radius: 12px;
+        background: linear-gradient(145deg, #ff4658, #b80f28);
+        color: #fff;
+      }
+
+      .login-card h1 {
+        margin-top: 24px;
+        font-size: 27px;
+        letter-spacing: -.04em;
+      }
+
+      .login-card p { color: #9da8ba; line-height: 1.6; }
+
+      .login-card .field input {
+        min-height: 44px;
+        border-color: rgba(149, 164, 186, .2);
+        border-radius: 7px;
+        background: #090d14;
+      }
+
+      .login-card .field label {
+        color: #aab5c5;
+        font-size: 10px;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+      }
+
+      .login-card .btn { min-height: 44px; }
+
+      @media (max-width: 900px) {
+        .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+
+      @media (max-width: 640px) {
+        .admin-shell .topbar {
+          position: sticky;
+          inset: 0 0 auto;
+          width: 100%;
+          height: auto;
+          border-right: 0;
+          border-bottom: 1px solid var(--border);
+        }
+
+        .admin-shell .topbar-inner {
+          min-height: 62px;
+          height: auto;
+          padding: 8px 12px;
+          flex-direction: row;
+          justify-content: space-between;
+          gap: 8px;
+        }
+
+        .admin-shell .brand { width: auto; }
+        .admin-rail-nav {
+          width: auto;
+          margin: 0 auto;
+          flex-direction: row;
+          gap: 2px;
+        }
+        .admin-rail-nav a { min-height: 40px; width: 40px; }
+
+        .admin-shell .topbar-actions {
+          width: auto;
+          margin: 0;
+          flex-direction: row;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .admin-shell .topbar-actions .status-pill { display: none; }
+        .admin-shell .topbar-actions .btn {
+          width: auto;
+          min-height: 34px;
+          padding: 5px 8px;
+          font-size: 9px;
+          white-space: nowrap;
+        }
+
+        .admin-main {
+          width: 100%;
+          margin: 0;
+          padding: 22px 14px 48px;
+        }
+
+        .admin-heading { padding-bottom: 15px; }
+        .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .stats-grid .stat-card { min-height: 102px; padding: 13px; }
+        .stats-grid .stat-card strong { font-size: 22px; }
+        .filter-bar { gap: 7px; }
+        .filter-bar input { min-width: 120px; }
+        .filter-bar input[type="date"] { max-width: none; }
+      }
+
+      @media (max-width: 390px) {
+        .admin-rail-nav { display: none; }
+        .admin-shell .topbar-actions .btn { padding-inline: 6px; }
+        .stats-grid { grid-template-columns: 1fr 1fr; }
+        .login-card { padding: 26px 21px; }
+      }
+
+      @media print {
+        .admin-shell .topbar { display: none; }
+        .admin-main { margin: 0; width: 100%; }
+      }
+
+      /* Keep the original one-column detail presentation on small screens. */
       @media (max-width: 640px) {
         .admin-main {
           padding: 18px 14px 50px;
@@ -383,6 +775,18 @@
             </span>
           </a>
 
+          <nav class="admin-rail-nav" aria-label="Admin sections">
+            <a href="#statsGrid" aria-label="Dashboard overview" title="Dashboard overview">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="11" width="7" height="10" rx="1"/><rect x="3" y="14" width="8" height="7" rx="1"/></svg>
+            </a>
+            <a href="#filterForm" aria-label="Booking filters" title="Booking filters">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M7 12h10m-7 6h4"/><circle cx="7" cy="6" r="1.5" fill="currentColor"/><circle cx="15" cy="12" r="1.5" fill="currentColor"/></svg>
+            </a>
+            <a href="#bookingsTable" aria-label="Reservations table" title="Reservations table">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11m6-11v11"/></svg>
+            </a>
+          </nav>
+
           <div class="topbar-actions">
             <div class="status-pill ok" id="dbStatusPill" title="Database status">
               <span class="status-dot" aria-hidden="true"></span>
@@ -395,6 +799,11 @@
       </header>
 
       <main class="admin-main">
+        <div class="admin-heading">
+          <span class="eyebrow mono">GAMERARENA / OPERATIONS</span>
+          <h1>Command center</h1>
+          <p>Reservation activity and venue performance at a glance.</p>
+        </div>
         <div class="stats-grid" id="statsGrid">
           <div class="stat-card"><span>Total bookings</span><strong id="statTotal">—</strong><small>all time</small></div>
           <div class="stat-card"><span>Confirmed</span><strong id="statConfirmed">—</strong><small>all confirmed bookings</small></div>

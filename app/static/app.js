@@ -170,9 +170,17 @@
   }
 
   function openAgent() {
-    switchTab("explore");
-    $("bookingAssistant").scrollIntoView({ behavior: "smooth" });
-    $("chatInput").focus({ preventScroll: true });
+    $("agentPanel").classList.remove("hidden");
+    $("agentFab").setAttribute("aria-expanded", "true");
+    $("agentFab").setAttribute("aria-label", "Close booking assistant");
+    $("chatInput").focus();
+  }
+
+  function closeAgent() {
+    $("agentPanel").classList.add("hidden");
+    $("agentFab").setAttribute("aria-expanded", "false");
+    $("agentFab").setAttribute("aria-label", "Open booking assistant");
+    $("agentFab").focus();
   }
 
   function isOpenNow(openHour, closeHour) {
@@ -297,6 +305,13 @@
     const grid = $("stationsGrid");
     if (!state.catalog) return;
     const liveMap = state.explorerSlot?.byId || null;
+    const stationSpecs = {
+      ps5: ["DualSense", "4K HDR"],
+      xbox: ["Game Pass", "High refresh"],
+      "pc gaming": ["Esports-ready", "Gaming desktop"],
+      vr: ["Room-scale", "Motion tracked"],
+      arcade: ["Classic cabinets", "Head-to-head"],
+    };
 
     grid.innerHTML = state.catalog.games
       .map((station) => {
@@ -311,9 +326,13 @@
         const capText = live
           ? `${live.available} / ${live.capacity} free`
           : `${station.capacity} units`;
+        const specs = stationSpecs[station.id] || [
+          station.billing_unit,
+          `${station.capacity} units`,
+        ];
 
         return `
-          <article class="station-card">
+          <article class="station-card" data-zone="${escapeHtml(station.id.replace(/\s+/g, "-"))}">
             <div>
               <div class="station-top">
                 <span class="zone-badge accent-${escapeHtml(station.accent)}">
@@ -324,6 +343,9 @@
               </div>
               <h3>${escapeHtml(station.display_name)}</h3>
               <p class="station-desc">${escapeHtml(station.description)}</p>
+              <div class="station-specs" aria-label="Station features">
+                ${specs.map((spec) => `<span>${escapeHtml(spec)}</span>`).join("")}
+              </div>
             </div>
             <footer class="station-footer">
               <div class="station-price-row">
@@ -1226,6 +1248,12 @@
       btn.addEventListener("click", openAgent);
     });
 
+    $("agentFab").addEventListener("click", () => {
+      if ($("agentPanel").classList.contains("hidden")) openAgent();
+      else closeAgent();
+    });
+    $("closeAgentBtn").addEventListener("click", closeAgent);
+
     $("heroBookBtn").addEventListener("click", () => {
       $("stationsSection").scrollIntoView({ behavior: "smooth" });
     });
@@ -1447,6 +1475,7 @@
       else if (!$("rescheduleModalBackdrop").classList.contains("hidden")) closeRescheduleModal();
       else if (!$("receiptModalBackdrop").classList.contains("hidden")) closeReceiptModal();
       else if (!$("cartDrawer").classList.contains("hidden")) closeCartDrawer();
+      else if (!$("agentPanel").classList.contains("hidden")) closeAgent();
     });
   }
 
