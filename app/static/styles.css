@@ -3272,3 +3272,111 @@ textarea {
     color: #000 !important;
   }
 }
+
+/* Branded HTTP error pages */
+.error-page {
+  --error-glow: rgba(255, 59, 78, 0.1);
+  --error-code-color: var(--primary);
+  --error-eyebrow-color: var(--secondary);
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 50% 34%, var(--error-glow), transparent 48%),
+    var(--surface);
+}
+
+.error-page--forbidden {
+  --error-glow: rgba(83, 229, 244, 0.08);
+  --error-code-color: var(--secondary);
+  --error-eyebrow-color: var(--primary);
+}
+
+.error-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.error-card {
+  width: min(100%, 560px);
+  padding: clamp(28px, 7vw, 56px);
+  text-align: center;
+  background: var(--surface-container);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+}
+
+.error-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 32px;
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.error-brand-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  color: var(--on-primary);
+  background: var(--primary);
+  border-radius: var(--radius);
+}
+
+.error-code {
+  margin: 0;
+  color: var(--error-code-color);
+  font-family: var(--font-display);
+  font-size: clamp(72px, 18vw, 112px);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.06em;
+}
+
+.error-eyebrow {
+  margin: 22px 0 8px;
+  color: var(--error-eyebrow-color);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.error-card h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 5vw, 32px);
+  line-height: 1.2;
+}
+
+.error-card p:not(.error-code):not(.error-eyebrow) {
+  margin: 14px 0 26px;
+  color: var(--on-surface-variant);
+}
+
+.error-home {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 22px;
+  color: var(--on-primary);
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  font-weight: 700;
+  transition: background var(--t-fast), transform var(--t-fast);
+}
+
+.error-home:hover {
+  background: var(--primary-container-hover);
+  transform: translateY(-1px);
+}
+
+.error-home:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 3px;
+}

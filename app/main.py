@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +16,7 @@ import requests
 from sqlalchemy import select, func
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth import (
     require_admin,
@@ -145,6 +147,34 @@ async def _handle_sqlalchemy_error(
             )
         },
     )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _handle_http_exception(
+    request: Request, exc: StarletteHTTPException
+) -> Response:
+    if exc.status_code != status.HTTP_404_NOT_FOUND:
+        return await http_exception_handler(request, exc)
+
+    if request.url.path == "/api" or request.url.path.startswith("/api/"):
+        return await http_exception_handler(request, exc)
+
+    return FileResponse(
+        path=str(STATIC_DIR / "404.html"),
+        status_code=status.HTTP_404_NOT_FOUND,
+    )
+
+
+if settings.disable_docs:
+    @app.get("/docs", include_in_schema=False)
+    @app.get("/docs/", include_in_schema=False)
+    @app.get("/redoc", include_in_schema=False)
+    @app.get("/redoc/", include_in_schema=False)
+    def docs_not_allowed() -> FileResponse:
+        return FileResponse(
+            path=str(STATIC_DIR / "403.html"),
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
 
 
 @app.get("/", include_in_schema=False)

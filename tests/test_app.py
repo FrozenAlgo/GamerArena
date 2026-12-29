@@ -11,8 +11,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.config import normalize_database_url
-from app.config import venue_today
+from app.config import normalize_database_url, settings as app_settings, venue_today
 from app.db import Base, get_db, init_db
 from app.main import app
 from app.models import Booking
@@ -147,6 +146,9 @@ class GamingArenaAPITests(unittest.TestCase):
         self.assertEqual(admin.status_code, 200)
         self.assertIn("Sign in to manage bookings", admin.text)
         self.assertIn("admin-rail-nav", admin.text)
+        for section in ("statsGrid", "filterForm", "bookingsTable"):
+            self.assertIn(f'href="#{section}"', admin.text)
+            self.assertIn(f'id="{section}"', admin.text)
         self.assertIn("Command center", admin.text)
         self.assertIn("Confirmed booking value", admin.text)
         self.assertNotIn("Revenue on hold", admin.text)
@@ -184,6 +186,19 @@ class GamingArenaAPITests(unittest.TestCase):
         self.assertEqual(len(data["games"]), 5)
         self.assertEqual(len(data["game_titles"]), 20)
         self.assertEqual(len(data["game_library"]), 20)
+
+        missing_page = self.client.get("/definitely-not-a-page")
+        self.assertEqual(missing_page.status_code, 404)
+        self.assertIn("This page isn't in the arena", missing_page.text)
+
+        missing_api = self.client.get("/api/definitely-not-an-endpoint")
+        self.assertEqual(missing_api.status_code, 404)
+        self.assertEqual(missing_api.json(), {"detail": "Not Found"})
+
+        if app_settings.disable_docs:
+            docs = self.client.get("/docs")
+            self.assertEqual(docs.status_code, 403)
+            self.assertIn("API documentation isn't available", docs.text)
 
     def test_bookings_date_filter_and_reschedule_conflict(self) -> None:
         day_two = (self.today + timedelta(days=2)).isoformat()
