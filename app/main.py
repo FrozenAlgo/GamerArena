@@ -1,0 +1,541 @@
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import date
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+import requests
+from sqlalchemy import select, func
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.auth import (
+    require_admin,
+    authenticate_admin,
+    create_session_token,
+    check_login_rate_limit,
+    record_failed_login,
+    clear_failed_logins,
+)
+from app.config import settings
+from app.catalog import GAME_LIBRARY, GAME_TITLES, STATIONS
+from app.db import (
+    DatabaseUnavailableError,
+    check_db_health,
+    get_db,
+    init_db,
+)
+from app.models import Booking
+from app.schemas import (
+    AdminLoginRequest,
+    AvailabilityRequest,
+    AvailabilityResponse,
+    BookingCreateRequest,
+    BookingListResponse,
+    BookingResponse,
+    BookingUpdateRequest,
+    ChatAPIResponse,
+    ChatRequest,
+    EstimateRequest,
+    GameCatalog,
+    GameTitleInfo,
+    HealthResponse,
+    PriceEstimate,
+    StationInfo,
+)
+from app.services.assistant import AssistantConfigurationError, respond
+from app.services.bookings import (
+    BookingNotFoundError,
+    BookingStateError,
+    CapacityExceededError,
+    InvalidStationError,
+    calculate_estimate,
+    create_booking,
+    cancel_booking,
+    check_availability,
+    get_booking_by_reference,
+    list_bookings,
+    update_booking,
+)
+
+logger = logging.getLogger(__name__)
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+ADMIN_DIR = Path(__file__).resolve().parent / "admin"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    connected, message = init_db()
+    if connected:
+        logger.info(message)
+    else:
+        logger.warning(message)
+    yield
+
+
+app = FastAPI(
+    title=f"{settings.venue_name} API",
+    description=(
+        "Station catalog, booking agent, live floor capacity, "
+        "and Lakebase Postgres reservations for GamerArena."
+    ),
+    version="2.0.0",
+    lifespan=lifespan,
+)
+
+
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.exception_handler(DatabaseUnavailableError)
+async def _handle_db_unavailable(
+    _request: Request, exc: DatabaseUnavailableError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def _handle_sqlalchemy_error(
+    _request: Request, _exc: SQLAlchemyError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": (
+                "PostgreSQL is currently unavailable. "
+                "Start the database (or run `docker compose up -d`) and check DATABASE_URL in .env."
+            )
+        },
+    )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    connected, message = init_db()
+    if connected:
+        logger.info(message)
+    else:
+        logger.warning(message)
+    yield
+
+
+@app.get("/", include_in_schema=False)
+def serve_frontend() -> FileResponse:
+    return FileResponse(path=str(STATIC_DIR / "index.html"))
+
+
+@app.get("/admin", include_in_schema=False)
+@app.get("/admin/", include_in_schema=False)
+def admin_dashboard() -> FileResponse:
+    return FileResponse(path=str(ADMIN_DIR / "index.html"))
+
+
+@app.get("/api/health", response_model=HealthResponse, tags=["System"])
+def health_check() -> HealthResponse:
+    db_ok, db_message = check_db_health()
+    return HealthResponse(
+        status="ok" if db_ok else "degraded",
+        app=settings.venue_name,
+        database_connected=db_ok,
+        database_message=db_message,
+        assistant_configured=bool(settings.gemini_api_key),
+        assistant_model=settings.gemini_model,
+    )
+
+
+@app.get("/api/games", response_model=GameCatalog, tags=["Catalog"])
+def get_catalog() -> GameCatalog:
+    return GameCatalog(
+        venue_name=settings.venue_name,
+        currency="PKR",
+        opening_hours=settings.opening_hours_label,
+        open_hour=settings.open_hour,
+        close_hour=settings.close_hour,
+        games=[
+            StationInfo(
+                id=station.id,
+                display_name=station.display_name,
+                rate=station.rate,
+                currency="PKR",
+                billing_unit=station.billing_unit,
+                capacity=station.capacity,
+                description=station.description,
+                accent=station.accent,
+                tagline=station.tagline,
+            )
+            for station in STATIONS
+        ],
+        game_titles=GAME_TITLES,
+        game_library=[
+            GameTitleInfo(
+                title=game.title,
+                genre=game.genre,
+                platforms=list(game.platforms),
+            )
+            for game in GAME_LIBRARY
+        ],
+    )
+
+
+@app.post("/api/chat", response_model=ChatAPIResponse, tags=["Assistant"])
+def chat(payload: ChatRequest) -> ChatAPIResponse:
+    if payload.messages[-1].role != "user":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The last message must be from the user.",
+        )
+
+    messages = [
+        {"role": message.role, "content": message.content}
+        for message in payload.messages
+    ]
+    try:
+        answer = respond(messages)
+    except AssistantConfigurationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(error),
+        ) from error
+    except (requests.RequestException, ValidationError, ValueError) as error:
+        logger.exception("AI assistant generation failed.")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The AI assistant could not generate a valid response right now.",
+        ) from error
+
+    estimate = (
+        calculate_estimate(answer.items)
+        if answer.items
+        else PriceEstimate(currency="PKR", lines=[], total=0)
+    )
+    return ChatAPIResponse(
+        reply=answer.reply,
+        items=answer.items,
+        not_available=answer.not_available,
+        estimate=estimate,
+    )
+
+
+@app.post("/api/bookings/estimate", response_model=PriceEstimate, tags=["Bookings"])
+def estimate_booking(payload: EstimateRequest) -> PriceEstimate:
+    try:
+        return calculate_estimate(payload.items)
+    except InvalidStationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+
+
+@app.post(
+    "/api/bookings/availability",
+    response_model=AvailabilityResponse,
+    tags=["Bookings"],
+)
+def get_availability(
+    payload: AvailabilityRequest,
+    db: Session = Depends(get_db),
+) -> AvailabilityResponse:
+    return check_availability(
+        db,
+        payload.requested_date,
+        payload.start_time,
+        payload.duration_hours,
+    )
+
+
+@app.post(
+    "/api/bookings",
+    response_model=BookingResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Bookings"],
+)
+def submit_booking(
+    payload: BookingCreateRequest,
+    db: Session = Depends(get_db),
+) -> BookingResponse:
+    try:
+        booking = create_booking(db, payload)
+    except InvalidStationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+    except CapacityExceededError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+    return BookingResponse.model_validate(booking)
+
+
+@app.get("/api/bookings", response_model=BookingListResponse, tags=["Bookings"])
+def fetch_bookings(
+    phone: str | None = None,
+    reference_code: str | None = None,
+    booking_status: str | None = None,
+    requested_date: date | None = None,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+) -> BookingListResponse:
+    has_phone = bool(phone and phone.strip())
+    has_reference = bool(reference_code and reference_code.strip())
+    if not has_phone and not has_reference:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Look up a reservation with a phone number or reference code.",
+        )
+    bookings = list_bookings(
+        db,
+        phone=phone,
+        reference_code=reference_code,
+        status=booking_status,
+        requested_date=requested_date,
+        limit=limit,
+    )
+    return BookingListResponse(
+        bookings=[BookingResponse.model_validate(item) for item in bookings],
+        total=len(bookings),
+    )
+
+
+@app.get("/api/bookings/{reference_code}", response_model=BookingResponse, tags=["Bookings"])
+def fetch_booking(
+    reference_code: str,
+    db: Session = Depends(get_db),
+) -> BookingResponse:
+    try:
+        booking = get_booking_by_reference(db, reference_code)
+    except BookingNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+    return BookingResponse.model_validate(booking)
+
+
+@app.patch(
+    "/api/bookings/{reference_code}",
+    response_model=BookingResponse,
+    tags=["Bookings"],
+)
+def modify_booking(
+    reference_code: str,
+    payload: BookingUpdateRequest,
+    db: Session = Depends(get_db),
+) -> BookingResponse:
+    try:
+        booking = update_booking(db, reference_code, payload)
+    except BookingNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+    except BookingStateError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+    except CapacityExceededError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+    return BookingResponse.model_validate(booking)
+
+
+@app.post(
+    "/api/bookings/{reference_code}/cancel",
+    response_model=BookingResponse,
+    tags=["Bookings"],
+)
+def cancel_existing_booking(
+    reference_code: str,
+    db: Session = Depends(get_db),
+) -> BookingResponse:
+    try:
+        booking = cancel_booking(db, reference_code)
+    except BookingNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+    return BookingResponse.model_validate(booking)
+
+
+# ---------- Admin endpoints ----------
+@app.post("/api/admin/login", tags=["Admin"])
+def admin_login(
+    payload: AdminLoginRequest,
+    request: Request,
+    response: Response,
+) -> dict:
+    client = request.client.host if request.client else "unknown"
+    check_login_rate_limit(client)
+    if not settings.admin_password:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin login is not configured. Set ADMIN_PASSWORD in .env.",
+        )
+    if not authenticate_admin(payload.username, payload.password):
+        record_failed_login(client)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password.",
+        )
+    clear_failed_logins(client)
+    token, expires_in = create_session_token(payload.username)
+    response.set_cookie(
+        key="ga_admin_session",
+        value=token,
+        max_age=expires_in,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+        path="/",
+    )
+    return {"authenticated": True, "username": payload.username, "expires_in": expires_in}
+
+
+@app.post("/api/admin/logout", tags=["Admin"])
+def admin_logout(request: Request, response: Response) -> dict:
+    token = request.cookies.get("ga_admin_session")
+    clear_failed_logins(request.client.host if request.client else "unknown")
+    response.delete_cookie(
+        key="ga_admin_session",
+        path="/",
+        samesite="lax",
+    )
+    return {"authenticated": False}
+
+
+@app.get("/api/admin/me", tags=["Admin"])
+def admin_me(
+    username: str = Depends(require_admin),
+) -> dict:
+    return {"authenticated": True, "username": username}
+
+
+@app.get(
+    "/api/admin/bookings",
+    response_model=BookingListResponse,
+    tags=["Admin"],
+)
+def admin_list_bookings(
+    db: Session = Depends(get_db),
+    phone: str | None = None,
+    reference_code: str | None = None,
+    booking_status: str | None = None,
+    requested_date: date | None = None,
+    limit: int = 200,
+    _admin: str = Depends(require_admin),
+) -> BookingListResponse:
+    bookings = list_bookings(
+        db,
+        phone=phone,
+        reference_code=reference_code,
+        status=booking_status,
+        requested_date=requested_date,
+        limit=limit,
+    )
+    return BookingListResponse(
+        bookings=[BookingResponse.model_validate(item) for item in bookings],
+        total=len(bookings),
+    )
+
+
+@app.get(
+    "/api/admin/bookings/{reference_code}",
+    response_model=BookingResponse,
+    tags=["Admin"],
+)
+def admin_get_booking(
+    reference_code: str,
+    db: Session = Depends(get_db),
+    _admin: str = Depends(require_admin),
+) -> BookingResponse:
+    try:
+        booking = get_booking_by_reference(db, reference_code)
+    except BookingNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+    return BookingResponse.model_validate(booking)
+
+
+@app.post(
+    "/api/admin/bookings/{reference_code}/cancel",
+    response_model=BookingResponse,
+    tags=["Admin"],
+)
+def admin_cancel_booking(
+    reference_code: str,
+    db: Session = Depends(get_db),
+    _admin: str = Depends(require_admin),
+) -> BookingResponse:
+    try:
+        booking = cancel_booking(db, reference_code)
+    except BookingNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+    return BookingResponse.model_validate(booking)
+
+
+@app.get("/api/admin/stats", tags=["Admin"])
+def admin_stats(
+    db: Session = Depends(get_db),
+    _admin: str = Depends(require_admin),
+) -> dict:
+    total = db.scalar(select(func.count(Booking.id))) or 0
+    confirmed = db.scalar(
+        select(func.count(Booking.id)).where(Booking.status == "confirmed")
+    ) or 0
+    cancelled = db.scalar(
+        select(func.count(Booking.id)).where(Booking.status == "cancelled")
+    ) or 0
+    today_count = db.scalar(
+        select(func.count(Booking.id))
+        .where(Booking.status == "confirmed")
+        .where(Booking.requested_date == date.today())
+    ) or 0
+    upcoming = db.scalar(
+        select(func.count(Booking.id))
+        .where(Booking.status == "confirmed")
+        .where(Booking.requested_date >= date.today())
+    ) or 0
+    revenue = db.scalar(
+        select(func.sum(Booking.total_amount)).where(Booking.status == "confirmed")
+    ) or 0
+
+    return {
+        "total": total,
+        "confirmed": confirmed,
+        "cancelled": cancelled,
+        "today": today_count,
+        "upcoming": upcoming,
+        "confirmed_revenue": revenue,
+        "currency": "PKR",
+    }

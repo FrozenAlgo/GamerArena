@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>GamerArena — Admin Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Mulish:wght@700;800&family=Spline+Sans+Mono:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <style>
+      .admin-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .admin-main {
+        flex: 1;
+        width: 100%;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 28px 20px 60px;
+      }
+
+      /* ---------- Login ---------- */
+      .login-wrap {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+
+      .login-card {
+        width: 100%;
+        max-width: 400px;
+        background: var(--surface-container);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 32px 28px;
+        box-shadow: var(--shadow-lg);
+      }
+
+      .login-card h1 {
+        font-family: var(--font-display);
+        font-size: 22px;
+        margin: 14px 0 4px;
+      }
+
+      .login-card p {
+        margin: 0 0 22px;
+        color: var(--on-surface-variant);
+        font-size: 13px;
+      }
+
+      .login-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .login-brand .brand-mark {
+        width: 34px;
+        height: 34px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+
+      .field label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--on-surface-variant);
+      }
+
+      .field input,
+      .filter-bar input,
+      .filter-bar select {
+        background: var(--surface-low);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        padding: 10px 12px;
+        font-size: 14px;
+        color: var(--on-surface);
+      }
+
+      .field input:focus,
+      .filter-bar input:focus,
+      .filter-bar select:focus {
+        border-color: var(--primary);
+        outline: none;
+      }
+
+      .login-error {
+        color: var(--error);
+        font-size: 13px;
+        margin: 0 0 12px;
+        min-height: 18px;
+      }
+
+      /* ---------- Stats ---------- */
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 14px;
+        margin-bottom: 26px;
+      }
+
+      .stat-card {
+        background: var(--surface-container);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 16px 18px;
+      }
+
+      .stat-card span {
+        display: block;
+        font-size: 12px;
+        color: var(--on-surface-variant);
+        margin-bottom: 6px;
+      }
+
+      .stat-card strong {
+        font-family: var(--font-mono);
+        font-size: 22px;
+        font-weight: 700;
+      }
+
+      .stat-card small {
+        display: block;
+        margin-top: 4px;
+        font-size: 11px;
+        color: var(--outline);
+      }
+
+      /* ---------- Filters ---------- */
+      .filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        background: var(--surface-container);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 14px 16px;
+        margin-bottom: 18px;
+      }
+
+      .filter-bar input {
+        min-width: 150px;
+        flex: 1;
+      }
+
+      .filter-bar input[type="date"] {
+        min-width: 140px;
+        max-width: 160px;
+        color-scheme: dark;
+      }
+
+      .filter-bar select {
+        min-width: 130px;
+      }
+
+      /* ---------- Table ---------- */
+      .table-wrap {
+        background: var(--surface-container);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        overflow-x: auto;
+      }
+
+      table.admin-table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 900px;
+      }
+
+      .admin-table th {
+        text-align: left;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--on-surface-variant);
+        background: var(--surface-low);
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+      }
+
+      .admin-table td {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border);
+        font-size: 13px;
+        vertical-align: top;
+      }
+
+      .admin-table tr:last-child td {
+        border-bottom: none;
+      }
+
+      .admin-table .mono {
+        font-size: 12px;
+      }
+
+      .admin-table .items-cell {
+        max-width: 260px;
+      }
+
+      .item-pill {
+        display: inline-block;
+        background: var(--surface-highest);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-full);
+        padding: 2px 9px;
+        font-size: 11px;
+        margin: 2px 4px 2px 0;
+        white-space: nowrap;
+      }
+
+      .row-actions {
+        display: flex;
+        gap: 6px;
+        white-space: nowrap;
+      }
+
+      /* ---------- Modal ---------- */
+      .admin-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(5, 8, 16, 0.72);
+        display: grid;
+        place-items: center;
+        padding: 20px;
+      }
+
+      .admin-modal {
+        width: 100%;
+        max-width: 520px;
+        background: var(--surface-container);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 24px;
+        box-shadow: var(--shadow-lg);
+        max-height: 90vh;
+        overflow-y: auto;
+      }
+
+      .admin-modal h3 {
+        margin: 0 0 4px;
+        font-family: var(--font-display);
+        font-size: 18px;
+      }
+
+      .admin-modal .modal-sub {
+        color: var(--on-surface-variant);
+        font-size: 12px;
+        margin-bottom: 18px;
+      }
+
+      .detail-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+
+      .detail-grid div {
+        background: var(--surface-low);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 10px 12px;
+      }
+
+      .detail-grid span {
+        display: block;
+        font-size: 11px;
+        color: var(--on-surface-variant);
+        margin-bottom: 3px;
+      }
+
+      .detail-grid strong {
+        font-size: 13px;
+      }
+
+      .modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 18px;
+      }
+
+      .table-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+
+      .table-toolbar h2 {
+        margin: 0;
+        font-size: 18px;
+        font-family: var(--font-display);
+      }
+
+      .result-count {
+        color: var(--on-surface-variant);
+        font-size: 12px;
+      }
+
+      @media (max-width: 640px) {
+        .admin-main {
+          padding: 18px 14px 50px;
+        }
+        .detail-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ==================== LOGIN VIEW ==================== -->
+    <div id="loginView" class="login-wrap hidden">
+      <div class="login-card">
+        <span class="login-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="6" width="20" height="12" rx="4" />
+              <path d="M6 12h4" />
+              <path d="M8 10v4" />
+              <circle cx="15" cy="11" r="1" fill="currentColor" />
+              <circle cx="18" cy="13" r="1" fill="currentColor" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>GamerArena</strong>
+            <small class="mono">Admin Console</small>
+          </span>
+        </span>
+        <h1>Sign in to manage bookings</h1>
+        <p>Session-based access to reservations, capacity and revenue.</p>
+        <form id="loginForm" autocomplete="off">
+          <div class="field">
+            <label for="loginUsername">Username</label>
+            <input id="loginUsername" name="username" type="text" required maxlength="100" autocomplete="username" />
+          </div>
+          <div class="field">
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" name="password" type="password" required maxlength="200" autocomplete="current-password" />
+          </div>
+          <p class="login-error" id="loginError" role="alert"></p>
+          <button type="submit" class="btn btn-primary full-width" id="loginSubmitBtn">Sign in</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== DASHBOARD VIEW ==================== -->
+    <div id="dashboardView" class="admin-shell hidden">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a href="/" class="brand" aria-label="Back to GamerArena site">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="6" width="20" height="12" rx="4" />
+                <path d="M6 12h4" />
+                <path d="M8 10v4" />
+                <circle cx="15" cy="11" r="1" fill="currentColor" />
+                <circle cx="18" cy="13" r="1" fill="currentColor" />
+              </svg>
+            </span>
+            <span class="brand-text">
+              <strong>GamerArena</strong>
+              <small class="mono">Admin Console</small>
+            </span>
+          </a>
+
+          <div class="topbar-actions">
+            <div class="status-pill ok" id="dbStatusPill" title="Database status">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="dbStatusText">Checking…</span>
+            </div>
+            <button type="button" class="btn btn-secondary" id="refreshBtn">Refresh</button>
+            <button type="button" class="btn btn-danger" id="logoutBtn">Sign out</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="admin-main">
+        <div class="stats-grid" id="statsGrid">
+          <div class="stat-card"><span>Total bookings</span><strong id="statTotal">—</strong><small>all time</small></div>
+          <div class="stat-card"><span>Confirmed</span><strong id="statConfirmed">—</strong><small>active holds</small></div>
+          <div class="stat-card"><span>Cancelled</span><strong id="statCancelled">—</strong><small>released slots</small></div>
+          <div class="stat-card"><span>Today</span><strong id="statToday">—</strong><small>confirmed for today</small></div>
+          <div class="stat-card"><span>Upcoming</span><strong id="statUpcoming">—</strong><small>confirmed from today</small></div>
+          <div class="stat-card"><span>Revenue on hold</span><strong id="statRevenue">—</strong><small>confirmed bookings, PKR</small></div>
+        </div>
+
+        <div class="table-toolbar">
+          <h2>Reservations</h2>
+          <span class="result-count" id="resultCount"></span>
+        </div>
+
+        <form class="filter-bar" id="filterForm">
+          <input id="filterRef" type="text" placeholder="Reference code (GA-…)" maxlength="20" />
+          <input id="filterPhone" type="text" placeholder="Phone (exact match)" maxlength="25" inputmode="tel" />
+          <input id="filterDate" type="date" />
+          <select id="filterStatus" aria-label="Status filter">
+            <option value="">All statuses</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <button type="submit" class="btn btn-primary">Apply</button>
+          <button type="button" class="btn btn-secondary" id="clearFiltersBtn">Reset</button>
+        </form>
+
+        <div class="table-wrap">
+          <table class="admin-table" id="bookingsTable">
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th>Date & slot</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="bookingsTbody">
+              <tr><td colspan="8" class="empty-state">Loading bookings…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+
+    <!-- ==================== DETAIL MODAL ==================== -->
+    <div id="detailModalBackdrop" class="admin-modal-backdrop hidden">
+      <div class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+        <h3 id="detailTitle">Reservation</h3>
+        <p class="modal-sub mono" id="detailSub"></p>
+        <div class="detail-grid" id="detailGrid"></div>
+        <div id="detailItems"></div>
+        <p class="booking-notes" id="detailNotes"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="detailCloseBtn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== CANCEL MODAL ==================== -->
+    <div id="cancelModalBackdrop" class="admin-modal-backdrop hidden">
+      <div class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="cancelTitle">
+        <h3 id="cancelTitle">Cancel this booking?</h3>
+        <p class="modal-sub" id="cancelDesc"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="cancelKeepBtn">Keep booking</button>
+          <button type="button" class="btn btn-danger" id="cancelConfirmBtn">Yes, cancel it</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <script>
+      (() => {
+        let pendingCancelRef = null;
+
+        function $(id) {
+          return document.getElementById(id);
+        }
+
+        function esc(text) {
+          const div = document.createElement("div");
+          div.textContent = text == null ? "" : String(text);
+          return div.innerHTML;
+        }
+
+        function formatPKR(value) {
+          return `${Number(value || 0).toLocaleString("en-US")} PKR`;
+        }
+
+        function formatTime12h(timeStr) {
+          const [hStr, mStr] = String(timeStr || "13:00").split(":");
+          const hour = Number(hStr);
+          const minute = Number(mStr || 0);
+          const suffix = hour >= 12 ? "PM" : "AM";
+          const h12 = hour % 12 || 12;
+          return `${h12}:${String(minute).padStart(2, "0")} ${suffix}`;
+        }
+
+        function formatTimestamp(isoStr) {
+          if (!isoStr) return "—";
+          try {
+            return new Date(isoStr).toLocaleString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            });
+          } catch {
+            return String(isoStr);
+          }
+        }
+
+        function showToast(message, type = "info") {
+          const toast = document.createElement("div");
+          toast.className = `toast ${type}`;
+          toast.textContent = message;
+          $("toastContainer").appendChild(toast);
+          setTimeout(() => toast.remove(), 3200);
+        }
+
+        async function apiFetch(url, options = {}) {
+          const response = await fetch(url, {
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+            ...options,
+          });
+          const isJson = (response.headers.get("content-type") || "").includes("application/json");
+          const data = isJson ? await response.json() : null;
+          if (!response.ok) {
+            let detail = `Request failed (${response.status})`;
+            if (data && data.detail) {
+              detail = Array.isArray(data.detail)
+                ? data.detail.map((d) => d.msg || String(d)).join("; ")
+                : String(data.detail);
+            }
+            const err = new Error(detail);
+            err.status = response.status;
+            throw err;
+          }
+          return data;
+        }
+
+        /* ==================== VIEW SWITCHING ==================== */
+        function showLogin() {
+          $("dashboardView").classList.add("hidden");
+          $("loginView").classList.remove("hidden");
+          $("loginUsername").focus();
+        }
+
+        function showDashboard() {
+          $("loginView").classList.add("hidden");
+          $("dashboardView").classList.remove("hidden");
+          refreshAll();
+        }
+
+        async function refreshAll() {
+          loadHealth();
+          loadStats();
+          loadBookings();
+        }
+
+        async function loadHealth() {
+          try {
+            const health = await apiFetch("/api/health");
+            const ok = health.database_connected;
+            $("dbStatusPill").classList.toggle("ok", ok);
+            $("dbStatusPill").classList.toggle("degraded", !ok);
+            $("dbStatusText").textContent = ok ? "Database online" : "Database offline";
+          } catch {
+            $("dbStatusPill").classList.add("degraded");
+            $("dbStatusText").textContent = "Status unknown";
+          }
+        }
+
+        /* ==================== AUTH ==================== */
+        async function checkSession() {
+          try {
+            const me = await apiFetch("/api/admin/me");
+            $("loginError").textContent = "";
+            showDashboard();
+            return true;
+          } catch (error) {
+            if (error.status === 503) {
+              $("loginError").textContent =
+                "Admin login is not configured on the server. Set ADMIN_PASSWORD in .env and restart.";
+            }
+            showLogin();
+            return false;
+          }
+        }
+
+        async function handleLogin(event) {
+          event.preventDefault();
+          const btn = $("loginSubmitBtn");
+          const errEl = $("loginError");
+          errEl.textContent = "";
+          btn.disabled = true;
+          btn.textContent = "Signing in…";
+          try {
+            await apiFetch("/api/admin/login", {
+              method: "POST",
+              body: JSON.stringify({
+                username: $("loginUsername").value.trim(),
+                password: $("loginPassword").value,
+              }),
+            });
+            $("loginForm").reset();
+            showDashboard();
+          } catch (error) {
+            errEl.textContent = error.message;
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "Sign in";
+          }
+        }
+
+        async function handleLogout() {
+          try {
+            await apiFetch("/api/admin/logout", { method: "POST" });
+            showToast("Signed out", "success");
+          } catch {
+            // ignore
+          }
+          showLogin();
+        }
+
+        /* ==================== STATS ==================== */
+        async function loadStats() {
+          try {
+            const stats = await apiFetch("/api/admin/stats");
+            $("statTotal").textContent = stats.total;
+            $("statConfirmed").textContent = stats.confirmed;
+            $("statCancelled").textContent = stats.cancelled;
+            $("statToday").textContent = stats.today;
+            $("statUpcoming").textContent = stats.upcoming;
+            $("statRevenue").textContent = Number(stats.confirmed_revenue || 0).toLocaleString("en-US");
+          } catch (error) {
+            if (error.status === 401) showLogin();
+          }
+        }
+
+        /* ==================== BOOKINGS TABLE ==================== */
+        function currentFilters() {
+          const params = new URLSearchParams();
+          const ref = $("filterRef").value.trim();
+          const phone = $("filterPhone").value.trim();
+          const reqDate = $("filterDate").value;
+          const status = $("filterStatus").value;
+          if (ref) params.set("reference_code", ref);
+          if (phone) params.set("phone", phone);
+          if (reqDate) params.set("requested_date", reqDate);
+          if (status) params.set("status", status);
+          return params;
+        }
+
+        async function loadBookings() {
+          const tbody = $("bookingsTbody");
+          tbody.innerHTML = `<tr><td colspan="8" class="empty-state">Loading bookings…</td></tr>`;
+          try {
+            const params = currentFilters();
+            const query = params.toString() ? `?${params.toString()}` : "";
+            const data = await apiFetch(`/api/admin/bookings${query}`);
+            renderBookings(data.bookings || []);
+          } catch (error) {
+            if (error.status === 401) {
+              showLogin();
+              return;
+            }
+            tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${esc(error.message)}</td></tr>`;
+          }
+        }
+
+        function renderBookings(bookings) {
+          const tbody = $("bookingsTbody");
+          $("resultCount").textContent = `${bookings.length} shown`;
+          if (!bookings.length) {
+            tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No reservations match these filters.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = bookings
+            .map(
+              (b) => `
+                <tr>
+                  <td><button type="button" class="ref-code" data-view="${esc(b.reference_code)}" title="View details">${esc(b.reference_code)}</button></td>
+                  <td>${esc(b.customer_name)}</td>
+                  <td class="mono">${esc(b.phone)}</td>
+                  <td class="mono">${esc(b.requested_date)} · ${formatTime12h(b.start_time)} (${b.duration_hours}h)</td>
+                  <td class="items-cell">
+                    ${b.items.map((i) => `<span class="item-pill">${i.quantity} × ${esc(i.station_name)}</span>`).join("")}
+                  </td>
+                  <td class="mono">${formatPKR(b.total_amount)}</td>
+                  <td><span class="status-badge ${esc(b.status)}">${esc(b.status)}</span></td>
+                  <td>
+                    <div class="row-actions">
+                      <button type="button" class="btn btn-secondary btn-sm" data-view="${esc(b.reference_code)}">View</button>
+                      ${
+                        b.status === "confirmed"
+                          ? `<button type="button" class="btn btn-danger btn-sm" data-cancel="${esc(b.reference_code)}">Cancel</button>`
+                          : ""
+                      }
+                    </div>
+                  </td>
+                </tr>
+              `
+            )
+            .join("");
+        }
+
+        /* ==================== DETAIL MODAL ==================== */
+        async function openDetailModal(refCode) {
+          $("detailSub").textContent = `${refCode} · Loading…`;
+          $("detailGrid").innerHTML = "";
+          $("detailItems").innerHTML = "";
+          $("detailNotes").textContent = "";
+          $("detailModalBackdrop").classList.remove("hidden");
+          try {
+            const b = await apiFetch(`/api/admin/bookings/${encodeURIComponent(refCode)}`);
+            $("detailSub").textContent = `${b.reference_code} · Created ${formatTimestamp(b.created_at)}`;
+            $("detailGrid").innerHTML = `
+              <div><span>Customer</span><strong>${esc(b.customer_name)}</strong></div>
+              <div><span>Phone</span><strong class="mono">${esc(b.phone)}</strong></div>
+              <div><span>Date & slot</span><strong class="mono">${esc(b.requested_date)} · ${formatTime12h(b.start_time)} (${b.duration_hours}h)</strong></div>
+              <div><span>Total</span><strong class="mono">${formatPKR(b.total_amount)}</strong></div>
+              <div><span>Status</span><strong><span class="status-badge ${esc(b.status)}">${esc(b.status)}</span></strong></div>
+              <div><span>Last updated</span><strong class="mono">${formatTimestamp(b.updated_at)}</strong></div>
+            `;
+            $("detailItems").innerHTML = b.items
+              .map(
+                (i) => `
+                  <div class="receipt-line">
+                    <span>${i.quantity} × ${esc(i.station_name)} <small style="color:var(--on-surface-variant)">(@ ${Number(i.unit_price).toLocaleString("en-US")} PKR)</small></span>
+                    <span class="mono">${formatPKR(i.line_total)}</span>
+                  </div>
+                `
+              )
+              .join("");
+            $("detailNotes").textContent = b.notes ? `Notes: ${b.notes}` : "";
+          } catch (error) {
+            $("detailGrid").innerHTML = `<div><span>Error</span><strong>${esc(error.message)}</strong></div>`;
+          }
+        }
+
+        function closeDetailModal() {
+          $("detailModalBackdrop").classList.add("hidden");
+        }
+
+        /* ==================== CANCEL MODAL ==================== */
+        function openCancelModal(refCode) {
+          pendingCancelRef = refCode;
+          $("cancelDesc").textContent =
+            `Booking ${refCode} will be marked cancelled and its reserved stations released immediately.`;
+          $("cancelModalBackdrop").classList.remove("hidden");
+          $("cancelKeepBtn").focus();
+        }
+
+        function closeCancelModal() {
+          pendingCancelRef = null;
+          $("cancelModalBackdrop").classList.add("hidden");
+        }
+
+        async function confirmCancel() {
+          const refCode = pendingCancelRef;
+          if (!refCode) return;
+          closeCancelModal();
+          try {
+            const b = await apiFetch(
+              `/api/admin/bookings/${encodeURIComponent(refCode)}/cancel`,
+              { method: "POST" }
+            );
+            showToast(`Cancelled ${b.reference_code}`, "success");
+            refreshAll();
+          } catch (error) {
+            showToast(error.message, "error");
+          }
+        }
+
+        /* ==================== EVENTS ==================== */
+        function wireEvents() {
+          $("loginForm").addEventListener("submit", handleLogin);
+          $("logoutBtn").addEventListener("click", handleLogout);
+          $("refreshBtn").addEventListener("click", refreshAll);
+
+          $("filterForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            loadBookings();
+          });
+
+          $("clearFiltersBtn").addEventListener("click", () => {
+            $("filterRef").value = "";
+            $("filterPhone").value = "";
+            $("filterDate").value = "";
+            $("filterStatus").value = "";
+            loadBookings();
+          });
+
+          $("bookingsTbody").addEventListener("click", (e) => {
+            const viewBtn = e.target.closest("[data-view]");
+            if (viewBtn) {
+              openDetailModal(viewBtn.dataset.view);
+              return;
+            }
+            const cancelBtn = e.target.closest("[data-cancel]");
+            if (cancelBtn) openCancelModal(cancelBtn.dataset.cancel);
+          });
+
+          $("detailCloseBtn").addEventListener("click", closeDetailModal);
+          $("detailModalBackdrop").addEventListener("click", (e) => {
+            if (e.target === $("detailModalBackdrop")) closeDetailModal();
+          });
+
+          $("cancelKeepBtn").addEventListener("click", closeCancelModal);
+          $("cancelConfirmBtn").addEventListener("click", confirmCancel);
+          $("cancelModalBackdrop").addEventListener("click", (e) => {
+            if (e.target === $("cancelModalBackdrop")) closeCancelModal();
+          });
+
+          document.addEventListener("keydown", (e) => {
+            if (e.key !== "Escape") return;
+            if (!$("detailModalBackdrop").classList.contains("hidden")) closeDetailModal();
+            else if (!$("cancelModalBackdrop").classList.contains("hidden")) closeCancelModal();
+          });
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+          wireEvents();
+          checkSession();
+        });
+      })();
+    </script>
+  </body>
+</html>

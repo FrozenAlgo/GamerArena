@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GamerArena — Reserve a station</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Mulish:wght@700;800&family=Spline+Sans+Mono:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Shared Top Navigation Bar -->
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a href="#explore" class="brand" id="brandHome" aria-label="GamerArena home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="6" width="20" height="12" rx="4" />
+                <path d="M6 12h4" />
+                <path d="M8 10v4" />
+                <circle cx="15" cy="11" r="1" fill="currentColor" />
+                <circle cx="18" cy="13" r="1" fill="currentColor" />
+              </svg>
+            </span>
+            <span class="brand-text">
+              <strong id="venueNameTop">GamerArena</strong>
+              <small class="mono" id="venueHoursTop">1:00 PM – 3:00 AM</small>
+            </span>
+          </a>
+
+          <nav class="nav-tabs" aria-label="Primary navigation">
+            <button type="button" class="nav-tab active" data-tab="explore" aria-current="page">
+              Floor
+            </button>
+            <button type="button" class="nav-tab" data-tab="bookings">
+              Reservations
+            </button>
+          </nav>
+
+          <div class="topbar-actions">
+            <div class="status-pill" id="floorStatusPill" title="Venue hours" aria-live="polite">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="floorStatusText">Hours</span>
+            </div>
+            <button type="button" class="cart-trigger" id="openCartBtn" aria-label="Open booking cart">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="9" cy="21" r="1" />
+                <circle cx="20" cy="21" r="1" />
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+              </svg>
+              <span class="cart-trigger-label">Cart</span>
+              <span class="cart-badge mono" id="cartCount">0</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- ==================== TAB 1: PLAY & BOOK ==================== -->
+        <section id="tab-explore" class="tab-panel active" aria-label="Play and book stations">
+          <!-- Hero -->
+          <div class="hero">
+            <div class="hero-copy">
+              <span class="eyebrow">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+                <span>Open daily · <span id="heroHours">1:00 PM – 3:00 AM (venue-local time)</span></span>
+              </span>
+              <h1>Hold a station before you leave the house.</h1>
+              <p>
+                Pick a zone, lock a time between 1:00 PM and 3:00 AM, and pay in PKR at the desk.
+                The booking agent can build the cart in English or Roman Urdu.
+              </p>
+              <div class="hero-actions">
+                <button type="button" class="btn btn-primary" id="heroBookBtn">
+                  Browse stations
+                </button>
+                <button type="button" class="btn btn-secondary" data-open-agent>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-tertiary" aria-hidden="true">
+                    <path d="M12 8V4H8" />
+                    <rect x="4" y="8" width="16" height="12" rx="2" />
+                    <path d="M2 14h2" />
+                    <path d="M20 14h2" />
+                    <path d="M9 13v2" />
+                    <path d="M15 13v2" />
+                  </svg>
+                  <span>Ask the agent</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="hero-stats" aria-label="Venue highlights">
+              <div class="stat-card">
+                <span class="stat-value" id="statStations">5</span>
+                <span class="stat-label">Station Zones</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-value accent-text-cyan" id="statUnits">33</span>
+                <span class="stat-label">Total Units</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-value accent-text-violet" id="statTitles">20</span>
+                <span class="stat-label">Playable Titles</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-value accent-text-emerald">PKR</span>
+                <span class="stat-label">Transparent Rates</span>
+              </div>
+            </div>
+          </div>
+
+          <section class="section visit-steps" aria-label="How a visit works">
+            <div class="section-header">
+              <div>
+                <h2>How a visit works</h2>
+                <p>A reservation holds real units on the floor. It is not a wishlist.</p>
+              </div>
+            </div>
+            <ol class="steps">
+              <li>
+                <span class="step-index">1</span>
+                <div>
+                  <strong>Pick a zone</strong>
+                  <span>PS5, Xbox, PC, VR, or arcade. You cannot reserve more units than the floor has.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-index">2</span>
+                <div>
+                  <strong>Hold a time</strong>
+                  <span>Sessions start on the half hour, from 1:00 PM through 3:00 AM. Overlaps are rejected.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-index">3</span>
+                <div>
+                  <strong>Pay at the desk</strong>
+                  <span>Show the reference code. Staff match it to the receipt and take payment in PKR.</span>
+                </div>
+              </li>
+            </ol>
+          </section>
+
+          <!-- Station Zones Grid -->
+          <section class="section" id="stationsSection">
+            <div class="section-header section-header-wrap">
+              <div>
+                <h2>Station Zones</h2>
+                <p>Select your zone, adjust unit quantity, and add directly to your reservation cart.</p>
+              </div>
+              <span class="meta-mono" id="stationSummaryMeta">5 zones · 33 units total</span>
+            </div>
+            <div class="stations-grid" id="stationsGrid">
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+            </div>
+          </section>
+
+          <!-- Live Slot Availability Explorer -->
+          <section class="section surface-panel" id="availabilityExplorer" aria-label="Live slot availability explorer">
+            <div class="section-header section-header-wrap">
+              <div>
+                <h2>Live Slot Availability Explorer</h2>
+                <p>Check real-time free units for any window between 1:00 PM and 3:00 AM.</p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="useSlotInCartBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-secondary" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <path d="M16 2v4M8 2v4M3 10h18" />
+                  <path d="m9 16 2 2 4-4" />
+                </svg>
+                <span>Use this slot in cart</span>
+              </button>
+            </div>
+
+            <form class="explorer-controls" id="explorerForm">
+              <label class="field">
+                <span>Date</span>
+                <input type="date" id="explorerDate" required />
+              </label>
+              <label class="field">
+                <span>Start time (1:00 PM – 3:00 AM)</span>
+                <select id="explorerStartTime" required></select>
+              </label>
+              <label class="field">
+                <span>Duration</span>
+                <select id="explorerDuration"></select>
+              </label>
+              <button type="submit" class="btn btn-primary" id="explorerCheckBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <path d="M21 3v6h-6" />
+                </svg>
+                <span>Check availability</span>
+              </button>
+            </form>
+
+            <div class="explorer-status-bar hidden" id="explorerStatusBar" aria-live="polite"></div>
+            <div class="capacity-bars-grid" id="explorerBars">
+              <div class="capacity-placeholder">
+                Pick a date, start time, and duration to see live unit availability across all 5 station zones.
+              </div>
+            </div>
+          </section>
+
+          <!-- Playable Game Library -->
+          <section class="section" id="librarySection">
+            <div class="section-header section-header-wrap">
+              <div>
+                <h2>Playable Game Library</h2>
+                <p>Pre-installed across our consoles and PC rigs with zero download wait.</p>
+              </div>
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  type="search"
+                  id="gameSearchInput"
+                  placeholder="Search games (e.g. Valorant, FC 26)…"
+                  aria-label="Search playable games"
+                />
+              </div>
+            </div>
+
+            <div class="library-filters">
+              <div class="filter-chips" id="genreChips" role="group" aria-label="Filter by genre"></div>
+              <div class="platform-filter" id="platformChips" role="group" aria-label="Filter by platform"></div>
+            </div>
+
+            <div class="games-grid" id="gamesGrid"></div>
+            <div class="empty-inline hidden" id="gamesEmpty">
+              No games match your current search or filters.
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== RESERVATIONS ==================== -->
+        <section id="tab-bookings" class="tab-panel" aria-label="My bookings and management">
+          <div class="section-header section-header-wrap">
+            <div>
+              <h1>Your reservations</h1>
+              <p>Bookings made on this device stay here. Anyone else looks theirs up with the phone number or reference on the receipt.</p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="refreshBookingsBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <path d="M21 3v6h-6" />
+              </svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div class="db-banner hidden" id="dbBanner" role="alert">
+            <div class="db-banner-copy">
+              <strong>The reservation desk is offline</strong>
+              <p id="dbBannerMsg">
+                New holds cannot be saved until the database is reachable. Try again in a moment.
+              </p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="retryDbBtn">
+              Retry connection
+            </button>
+          </div>
+
+          <form class="bookings-filters" id="bookingsFilterForm">
+            <label class="field">
+              <span>Reference code</span>
+              <input type="text" id="filterRef" placeholder="GA-A7K2M9" class="mono" />
+            </label>
+            <label class="field">
+              <span>Phone number</span>
+              <input type="text" id="filterPhone" placeholder="0300 1234567" class="mono" />
+            </label>
+            <label class="field">
+              <span>Date</span>
+              <input type="date" id="filterDate" class="mono" />
+            </label>
+            <label class="field">
+              <span>Status</span>
+              <select id="filterStatus">
+                <option value="">All statuses</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <span>Search</span>
+            </button>
+            <button type="button" class="btn btn-secondary" id="clearFiltersBtn">Reset</button>
+          </form>
+
+          <div class="bookings-summary-bar hidden" id="bookingsSummaryBar" aria-live="polite"></div>
+          <div class="bookings-list" id="bookingsList"></div>
+        </section>
+      </main>
+
+      <!-- Fixed Mobile Bottom Navigation Bar -->
+      <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+        <button type="button" class="mobile-nav-item active" data-tab="explore" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="4" />
+            <path d="M6 12h4M8 10v4" />
+            <circle cx="15" cy="11" r="1" fill="currentColor" />
+            <circle cx="18" cy="13" r="1" fill="currentColor" />
+          </svg>
+          <span>Book</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-tab="bookings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+          <span>Bookings</span>
+        </button>
+        <button type="button" class="mobile-nav-item" id="mobileCartBtn" aria-label="Open booking cart">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="21" r="1" />
+            <circle cx="20" cy="21" r="1" />
+            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+          </svg>
+          <span>Cart (<span id="mobileCartCount">0</span>)</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== SLIDE-OVER CART DRAWER ==================== -->
+    <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+    <aside class="cart-drawer hidden" id="cartDrawer" aria-label="Booking cart" role="dialog" aria-modal="true">
+      <div class="drawer-header">
+        <div class="drawer-title-group">
+          <h3>Booking Cart</h3>
+          <span class="cart-count-pill mono" id="cartSubtitle">0 items</span>
+        </div>
+        <button type="button" class="icon-btn" id="closeCartBtn" aria-label="Close booking cart">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="drawer-body" id="drawerBody">
+        <div id="cartConfirmation" class="confirmation-card hidden" aria-live="polite"></div>
+
+        <div id="cartEmptyState" class="empty-cart">
+          <div class="empty-cart-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="21" r="1" />
+              <circle cx="20" cy="21" r="1" />
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+            </svg>
+          </div>
+          <h4>Your booking cart is empty</h4>
+          <p>Add a station from the floor, or ask the booking agent to build the cart.</p>
+          <div class="empty-cart-actions">
+            <button type="button" class="btn btn-primary" id="emptyCartBrowseBtn">Browse stations</button>
+            <button type="button" class="btn btn-secondary" id="emptyCartAiBtn">Ask the agent</button>
+          </div>
+        </div>
+
+        <div id="cartFilledState" class="hidden">
+          <div class="cart-items" id="cartItems"></div>
+
+          <form id="bookingForm" class="booking-form">
+            <div class="booking-form-header">
+              <h4>Reservation Details</h4>
+              <button type="button" class="link-btn" id="clearCartBtn">Clear cart</button>
+            </div>
+            <div class="form-row">
+              <label class="field">
+                <span>Name</span>
+                <input type="text" id="customerName" required maxlength="100" placeholder="Ali Raza" />
+              </label>
+              <label class="field">
+                <span>Phone</span>
+                <input type="tel" id="customerPhone" required maxlength="25" placeholder="0300 1234567" class="mono" />
+              </label>
+            </div>
+            <div class="form-row form-row-3">
+              <label class="field">
+                <span>Date</span>
+                <input type="date" id="requestedDate" required class="mono" />
+              </label>
+              <label class="field">
+                <span>Start time</span>
+                <select id="startTime" required class="mono"></select>
+              </label>
+              <label class="field">
+                <span>Duration</span>
+                <select id="durationHours" class="mono"></select>
+              </label>
+            </div>
+
+            <div class="availability-inline-bar">
+              <span class="mono avail-hint" id="availabilityHint">Check slot capacity before confirming</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="checkAvailabilityBtn">
+                Check availability
+              </button>
+            </div>
+            <div id="availabilityResult" class="availability-result hidden" aria-live="polite"></div>
+
+            <label class="field">
+              <span>Notes (optional)</span>
+              <textarea id="bookingNotes" rows="2" maxlength="500" placeholder="e.g. Playing Tekken 8 with friends"></textarea>
+            </label>
+            <div id="bookingFormError" class="inline-error hidden" role="alert"></div>
+          </form>
+        </div>
+      </div>
+
+      <div class="drawer-footer hidden" id="drawerFooter">
+        <div class="cart-total-row">
+          <div>
+            <span class="total-label">Estimated Total</span>
+            <small class="total-sync" id="estimateSyncLabel">Synced with catalog</small>
+          </div>
+          <strong class="total-amount mono" id="cartTotal">0 PKR</strong>
+        </div>
+        <button type="submit" form="bookingForm" class="btn btn-primary full-width btn-lg" id="submitBookingBtn">
+          Confirm Booking
+        </button>
+      </div>
+    </aside>
+
+    <!-- ==================== RESCHEDULE & EDIT NOTES MODAL ==================== -->
+    <div class="modal-backdrop hidden" id="rescheduleModalBackdrop">
+      <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="rescheduleModalTitle">
+        <div class="modal-header">
+          <div>
+            <h3 id="rescheduleModalTitle">Reschedule &amp; Edit Notes</h3>
+            <p class="modal-ref mono" id="rescheduleRefLabel">Reference: —</p>
+          </div>
+          <button type="button" class="icon-btn" id="rescheduleCloseBtn" aria-label="Close reschedule dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form id="rescheduleForm" class="modal-form">
+          <div class="form-row form-row-3">
+            <label class="field">
+              <span>Date</span>
+              <input type="date" id="rescheduleDate" required class="mono" />
+            </label>
+            <label class="field">
+              <span>Start time</span>
+              <select id="rescheduleStartTime" required class="mono"></select>
+            </label>
+            <label class="field">
+              <span>Duration</span>
+              <select id="rescheduleDuration" class="mono"></select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Session notes</span>
+            <textarea id="rescheduleNotes" rows="3" maxlength="500" placeholder="Update setup preferences or notes…"></textarea>
+          </label>
+
+          <div id="rescheduleError" class="warning-alert hidden" role="alert"></div>
+
+          <div class="modal-actions modal-actions-border">
+            <button type="button" class="btn btn-secondary" id="rescheduleCancelBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="rescheduleSaveBtn">Save changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== BOOKING RECEIPT / DETAIL MODAL ==================== -->
+    <div class="modal-backdrop hidden" id="receiptModalBackdrop">
+      <div class="modal modal-wide receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receiptModalTitle">
+        <div class="modal-header">
+          <div>
+            <div class="receipt-title-row">
+              <h3 id="receiptModalTitle">Booking Receipt</h3>
+              <span class="status-badge" id="receiptStatusBadge">—</span>
+            </div>
+            <p class="modal-ref mono" id="receiptRefMeta">—</p>
+          </div>
+          <button type="button" class="icon-btn no-print" id="receiptCloseBtn" aria-label="Close booking receipt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="receiptBody" class="receipt-body"></div>
+
+        <div class="modal-actions modal-actions-split modal-actions-border no-print">
+          <div class="modal-actions-left">
+            <button type="button" class="btn btn-secondary" id="receiptCopyLinkBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+              <span>Copy shareable link</span>
+            </button>
+            <button type="button" class="btn btn-secondary hidden" id="receiptRescheduleBtn">
+              Reschedule
+            </button>
+          </div>
+          <button type="button" class="btn btn-primary" id="receiptPrintBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9V2h12v7" />
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+              <rect x="6" y="14" width="12" height="8" />
+            </svg>
+            <span>Print receipt</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== CANCEL CONFIRMATION DIALOG ==================== -->
+    <div class="modal-backdrop hidden" id="cancelModalBackdrop">
+      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="cancelModalTitle">
+        <div class="modal-header">
+          <h3 id="cancelModalTitle">Cancel booking?</h3>
+          <button type="button" class="icon-btn" id="cancelModalCloseBtn" aria-label="Close cancel dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <p class="modal-desc" id="cancelModalDesc">This will release the reserved stations immediately.</p>
+        <div class="modal-actions modal-actions-border">
+          <button type="button" class="btn btn-secondary" id="cancelModalKeepBtn">Keep booking</button>
+          <button type="button" class="btn btn-danger" id="cancelModalConfirmBtn">Cancel booking</button>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="agent-fab" id="agentFab" aria-expanded="false" aria-controls="agentPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 8V4H8" />
+        <rect x="4" y="8" width="16" height="12" rx="2" />
+        <path d="M2 14h2" />
+        <path d="M20 14h2" />
+        <path d="M9 13v2" />
+        <path d="M15 13v2" />
+      </svg>
+      <span>Ask the agent</span>
+    </button>
+
+    <section class="agent-panel hidden" id="agentPanel" role="dialog" aria-modal="false" aria-labelledby="agentTitle">
+      <header class="agent-panel-header">
+        <div class="chat-header-title">
+          <span class="live-dot" id="chatLiveDot" aria-hidden="true"></span>
+          <div>
+            <strong id="agentTitle">Booking agent</strong>
+            <p class="agent-subtitle">English and Roman Urdu · <span id="chatMetaHours">1:00 PM – 3:00 AM · PKR</span></p>
+          </div>
+        </div>
+        <div class="agent-header-actions">
+          <button type="button" class="icon-btn" id="clearChatBtn" aria-label="Clear conversation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="closeAgentBtn" aria-label="Close booking agent">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="agent-prompts" id="quickPrompts">
+        <button type="button" class="prompt-chip" data-prompt="What games and stations are available?">Stations and games</button>
+        <button type="button" class="prompt-chip" data-prompt="Do you have Valorant and Forza Horizon 5?">Valorant and Forza</button>
+        <button type="button" class="prompt-chip" data-prompt="Book 2 PS5 and 1 VR session">2 PS5 and 1 VR</button>
+        <button type="button" class="prompt-chip prompt-highlight" data-prompt="bhai do xbox aur teen arcade chahiye">2 Xbox, 3 arcade</button>
+      </div>
+      <p class="agent-status mono" id="assistantStatus">Checking agent…</p>
+      <span class="visually-hidden" id="assistantModel"></span>
+
+      <div class="chat-messages" id="chatMessages" aria-live="polite">
+        <div class="chat-welcome" id="chatWelcome">
+          <h3>What are you playing?</h3>
+          <p>Ask for a price, a title, or a group booking. Estimates can go straight into the cart.</p>
+        </div>
+      </div>
+
+      <form class="chat-composer" id="chatForm">
+        <input
+          type="text"
+          id="chatInput"
+          placeholder="Book 2 PS5 and 1 VR…"
+          autocomplete="off"
+          maxlength="4000"
+          aria-label="Message the booking agent"
+        />
+        <button type="submit" class="btn btn-primary" id="chatSendBtn" aria-label="Send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m22 2-7 20-4-9-9-4Z" />
+            <path d="M22 2 11 13" />
+          </svg>
+        </button>
+      </form>
+    </section>
+
+    <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
