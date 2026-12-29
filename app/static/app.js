@@ -170,17 +170,9 @@
   }
 
   function openAgent() {
-    const panel = $("agentPanel");
-    panel.classList.remove("hidden");
-    $("agentFab").classList.add("hidden");
-    $("agentFab").setAttribute("aria-expanded", "true");
-    $("chatInput").focus();
-  }
-
-  function closeAgent() {
-    $("agentPanel").classList.add("hidden");
-    $("agentFab").classList.remove("hidden");
-    $("agentFab").setAttribute("aria-expanded", "false");
+    switchTab("explore");
+    $("bookingAssistant").scrollIntoView({ behavior: "smooth" });
+    $("chatInput").focus({ preventScroll: true });
   }
 
   function isOpenNow(openHour, closeHour) {
@@ -549,6 +541,7 @@
           method: "POST",
           body: JSON.stringify({
             items: entries.map((e) => ({ name: e.station.id, quantity: e.quantity })),
+            duration_hours: Number($("durationHours").value || 1),
           }),
         });
         state.serverEstimate = estimate;
@@ -879,7 +872,10 @@
     try {
       const answer = await apiFetch("/api/chat", {
         method: "POST",
-        body: JSON.stringify({ messages: pendingMessages }),
+        body: JSON.stringify({
+          messages: pendingMessages,
+          duration_hours: Number($("durationHours").value || 1),
+        }),
       });
       thinkingEl.remove();
       const assistantEntry = {
@@ -1152,9 +1148,14 @@
     btn.textContent = "Saving…";
 
     try {
+      const phone = state.bookingsCache[refCode]?.phone;
+      if (!phone) {
+        throw new Error("Could not verify the booking phone number. Look up the reservation again.");
+      }
       const updated = await apiFetch(`/api/bookings/${encodeURIComponent(refCode)}`, {
         method: "PATCH",
         body: JSON.stringify({
+          phone,
           requested_date: $("rescheduleDate").value,
           start_time: $("rescheduleStartTime").value,
           duration_hours: Number($("rescheduleDuration").value),
@@ -1192,10 +1193,16 @@
   async function confirmCancelBooking() {
     const refCode = state.pendingCancelRef;
     if (!refCode) return;
+    const phone = state.bookingsCache[refCode]?.phone;
     closeCancelModal();
+    if (!phone) {
+      showToast("Could not verify the booking phone number. Look up the reservation again.", "error");
+      return;
+    }
     try {
       await apiFetch(`/api/bookings/${encodeURIComponent(refCode)}/cancel`, {
         method: "POST",
+        body: JSON.stringify({ phone }),
       });
       showToast(`Cancelled ${refCode}`, "success");
       loadBookings();
@@ -1223,8 +1230,6 @@
       $("stationsSection").scrollIntoView({ behavior: "smooth" });
     });
 
-    $("agentFab").addEventListener("click", openAgent);
-    $("closeAgentBtn").addEventListener("click", closeAgent);
     $("openCartBtn").addEventListener("click", openCartDrawer);
     $("mobileCartBtn").addEventListener("click", openCartDrawer);
     $("closeCartBtn").addEventListener("click", closeCartDrawer);
@@ -1319,7 +1324,10 @@
     ["startTime", "durationHours", "requestedDate"].forEach((id) => {
       const el = $(id);
       if (el) {
-        el.addEventListener("change", () => renderCartDrawer());
+        el.addEventListener("change", () => {
+          renderCartDrawer();
+          scheduleEstimateSync();
+        });
       }
     });
 
@@ -1439,7 +1447,6 @@
       else if (!$("rescheduleModalBackdrop").classList.contains("hidden")) closeRescheduleModal();
       else if (!$("receiptModalBackdrop").classList.contains("hidden")) closeReceiptModal();
       else if (!$("cartDrawer").classList.contains("hidden")) closeCartDrawer();
-      else if (!$("agentPanel").classList.contains("hidden")) closeAgent();
     });
   }
 

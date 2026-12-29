@@ -397,10 +397,11 @@
       <main class="admin-main">
         <div class="stats-grid" id="statsGrid">
           <div class="stat-card"><span>Total bookings</span><strong id="statTotal">—</strong><small>all time</small></div>
-          <div class="stat-card"><span>Confirmed</span><strong id="statConfirmed">—</strong><small>active holds</small></div>
+          <div class="stat-card"><span>Confirmed</span><strong id="statConfirmed">—</strong><small>all confirmed bookings</small></div>
+          <div class="stat-card"><span>Completed</span><strong id="statCompleted">—</strong><small>past confirmed bookings</small></div>
           <div class="stat-card"><span>Cancelled</span><strong id="statCancelled">—</strong><small>released slots</small></div>
           <div class="stat-card"><span>Today</span><strong id="statToday">—</strong><small>confirmed for today</small></div>
-          <div class="stat-card"><span>Upcoming</span><strong id="statUpcoming">—</strong><small>confirmed from today</small></div>
+          <div class="stat-card"><span>Upcoming</span><strong id="statUpcoming">—</strong><small>future start times</small></div>
           <div class="stat-card"><span>Revenue on hold</span><strong id="statRevenue">—</strong><small>confirmed bookings, PKR</small></div>
         </div>
 
@@ -414,8 +415,9 @@
           <input id="filterPhone" type="text" placeholder="Phone (exact match)" maxlength="25" inputmode="tel" />
           <input id="filterDate" type="date" />
           <select id="filterStatus" aria-label="Status filter">
-            <option value="">All statuses</option>
-            <option value="confirmed">Confirmed</option>
+            <option value="">All</option>
+            <option value="upcoming">Upcoming</option>
+            <option value="completed">Completed</option>
             <option value="cancelled">Cancelled</option>
           </select>
           <button type="submit" class="btn btn-primary">Apply</button>
@@ -634,6 +636,7 @@
             const stats = await apiFetch("/api/admin/stats");
             $("statTotal").textContent = stats.total;
             $("statConfirmed").textContent = stats.confirmed;
+            $("statCompleted").textContent = stats.completed;
             $("statCancelled").textContent = stats.cancelled;
             $("statToday").textContent = stats.today;
             $("statUpcoming").textContent = stats.upcoming;
@@ -693,7 +696,7 @@
                     ${b.items.map((i) => `<span class="item-pill">${i.quantity} × ${esc(i.station_name)}</span>`).join("")}
                   </td>
                   <td class="mono">${formatPKR(b.total_amount)}</td>
-                  <td><span class="status-badge ${esc(b.status)}">${esc(b.status)}</span></td>
+                  <td><span class="status-badge ${esc(b.display_status || b.status)}">${esc(b.display_status || b.status)}</span></td>
                   <td>
                     <div class="row-actions">
                       <button type="button" class="btn btn-secondary btn-sm" data-view="${esc(b.reference_code)}">View</button>
@@ -725,7 +728,7 @@
               <div><span>Phone</span><strong class="mono">${esc(b.phone)}</strong></div>
               <div><span>Date & slot</span><strong class="mono">${esc(b.requested_date)} · ${formatTime12h(b.start_time)} (${b.duration_hours}h)</strong></div>
               <div><span>Total</span><strong class="mono">${formatPKR(b.total_amount)}</strong></div>
-              <div><span>Status</span><strong><span class="status-badge ${esc(b.status)}">${esc(b.status)}</span></strong></div>
+              <div><span>Status</span><strong><span class="status-badge ${esc(b.display_status || b.status)}">${esc(b.display_status || b.status)}</span></strong></div>
               <div><span>Last updated</span><strong class="mono">${formatTimestamp(b.updated_at)}</strong></div>
             `;
             $("detailItems").innerHTML = b.items

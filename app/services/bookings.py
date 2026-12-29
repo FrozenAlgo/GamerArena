@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.catalog import STATIONS, STATION_BY_ID, resolve_station_id
-from app.config import settings
+from app.config import settings, venue_now, venue_today
 from app.models import Booking, BookingItem
 from app.schemas import (
     AvailabilityResponse,
@@ -51,6 +51,10 @@ class BookingNotFoundError(BookingError):
 class BookingStateError(BookingError):
     """Raised when a state transition is invalid (e.g., editing a cancelled booking)."""
 
+class BookingPhoneMismatchError(BookingError):
+    """Raised when customer-supplied phone digits do not match a booking."""
+
+
 
 def _to_operating_minutes(value: time) -> int:
     """Convert a venue-local time into minutes since venue open, wrapping past midnight."""
@@ -76,6 +80,14 @@ def _absolute_window(
     return start, start + timedelta(hours=duration_hours)
 
 
+def booking_start_is_past(booking: Booking, now: datetime | None = None) -> bool:
+    current_time = now or venue_now().replace(tzinfo=None)
+    start, _ = _absolute_window(
+        booking.requested_date, booking.start_time, booking.duration_hours
+    )
+    return start <= current_time
+
+
 def _validate_window(requested_date: date, start_time: time, duration_hours: int) -> None:
     """Reject windows outside venue hours or already in the past."""
     start_minutes = _to_operating_minutes(start_time)
@@ -84,7 +96,7 @@ def _validate_window(requested_date: date, start_time: time, duration_hours: int
             "Bookings must start between 1:00 PM and 3:00 AM and end by the 3:00 AM closing time."
         )
 
-    now = datetime.now()
+    now = venue_now().replace(tzinfo=None)
     if requested_date < now.date():
         raise BookingWindowError("Requested date cannot be in the past.")
     start_dt, _ = _absolute_window(requested_date, start_time, duration_hours)
@@ -127,7 +139,7 @@ def normalize_items(items: list[Item]) -> list[Item]:
     return [Item(name=station_id, quantity=qty) for station_id, qty in merged.items()]
 
 
-def calculate_estimate(items: list[Item]) -> PriceEstimate:
+def calculate_estimate(items: list[Item], duration_hours: int) -> PriceEstimate:
     """Compute an itemized PKR price estimate from canonical station rates."""
     normalized = normalize_items(items)
     lines: list[EstimateLine] = []
@@ -140,7 +152,9 @@ def calculate_estimate(items: list[Item]) -> PriceEstimate:
                 quantity=item.quantity,
                 rate=station.rate,
                 billing_unit=station.billing_unit,
-                line_total=station.rate * item.quantity,
+                line_total=station.rate
+                * item.quantity
+                * (duration_hours if station.billing_unit == "hour" else 1),
             )
         )
     return PriceEstimate(
@@ -265,7 +279,7 @@ def create_booking(db: Session, payload: BookingCreateRequest) -> Booking:
         _validate_window(
             payload.requested_date, payload.start_time, payload.duration_hours
         )
-        estimate = calculate_estimate(payload.items)
+        estimate = calculate_estimate(payload.items, payload.duration_hours)
         _validate_capacity(
             db,
             payload.requested_date,
@@ -328,6 +342,19 @@ def list_bookings(
     query = query.order_by(Booking.created_at.desc())
     bookings = list(db.scalars(query).all())
 
+    if status in {"completed", "upcoming"}:
+        now = venue_now().replace(tzinfo=None)
+        bookings = [
+            booking
+            for booking in bookings
+            if booking.status == "confirmed"
+            and (
+                booking_start_is_past(booking, now)
+                if status == "completed"
+                else not booking_start_is_past(booking, now)
+            )
+        ]
+
     if phone:
         target = normalize_phone_digits(phone)
         if not target:
@@ -358,6 +385,11 @@ def update_booking(
     new_date = payload.requested_date or booking.requested_date
     new_time = payload.start_time or booking.start_time
     new_duration = payload.duration_hours or booking.duration_hours
+    phone = normalize_phone_digits(payload.phone)
+    if phone != normalize_phone_digits(booking.phone):
+        raise BookingPhoneMismatchError(
+            "The phone number does not match this booking."
+        )
 
     with _booking_write_lock(db, f"booking:{new_date.isoformat()}"):
         _validate_window(new_date, new_time, new_duration)
@@ -375,6 +407,17 @@ def update_booking(
                 [(item.station_id, item.quantity) for item in booking.items],
                 exclude_booking_id=booking.id,
             )
+            estimate = calculate_estimate(
+                [
+                    Item(name=item.station_id, quantity=item.quantity)
+                    for item in booking.items
+                ],
+                new_duration,
+            )
+            estimate_lines = {line.name: line for line in estimate.lines}
+            for item in booking.items:
+                item.line_total = estimate_lines[item.station_id].line_total
+            booking.total_amount = estimate.total
             booking.requested_date = new_date
             booking.start_time = new_time
             booking.duration_hours = new_duration
@@ -388,9 +431,17 @@ def update_booking(
     return booking
 
 
-def cancel_booking(db: Session, reference_code: str) -> Booking:
+def cancel_booking(
+    db: Session, reference_code: str, phone: str | None = None
+) -> Booking:
     """Cancel a confirmed booking and release its station capacity."""
     booking = get_booking_by_reference(db, reference_code)
+    if phone is not None and normalize_phone_digits(phone) != normalize_phone_digits(
+        booking.phone
+    ):
+        raise BookingPhoneMismatchError(
+            "The phone number does not match this booking."
+        )
     if booking.status == "cancelled":
         return booking
     booking.status = "cancelled"

@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.config import settings
+from app.config import settings, venue_today
 
 
 def _operating_minutes(value: time) -> int:
@@ -101,6 +101,7 @@ class PriceEstimate(BaseModel):
 
 class EstimateRequest(BaseModel):
     items: list[Item] = Field(min_length=1, max_length=20)
+    duration_hours: int = Field(default=1, ge=1, le=12)
 
 
 class AvailabilityRequest(BaseModel):
@@ -111,7 +112,7 @@ class AvailabilityRequest(BaseModel):
     @field_validator("requested_date")
     @classmethod
     def validate_requested_date(cls, value: date) -> date:
-        if value < date.today():
+        if value < venue_today():
             raise ValueError("Requested date cannot be in the past.")
         return value
 
@@ -170,7 +171,7 @@ class BookingCreateRequest(BaseModel):
     @field_validator("requested_date")
     @classmethod
     def validate_requested_date(cls, value: date) -> date:
-        if value < date.today():
+        if value < venue_today():
             raise ValueError("Requested date cannot be in the past.")
         return value
 
@@ -198,15 +199,21 @@ class BookingCreateRequest(BaseModel):
 
 
 class BookingUpdateRequest(BaseModel):
+    phone: str = Field(min_length=7, max_length=25)
     requested_date: date | None = None
     start_time: time | None = None
     duration_hours: int | None = Field(default=None, ge=1, le=12)
     notes: str | None = Field(default=None, max_length=500)
 
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        return _clean_phone(value)
+
     @field_validator("requested_date")
     @classmethod
     def validate_requested_date(cls, value: date | None) -> date | None:
-        if value is not None and value < date.today():
+        if value is not None and value < venue_today():
             raise ValueError("Requested date cannot be in the past.")
         return value
 
@@ -230,6 +237,15 @@ class BookingUpdateRequest(BaseModel):
         return cleaned or None
 
 
+class BookingCancelRequest(BaseModel):
+    phone: str = Field(min_length=7, max_length=25)
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        return _clean_phone(value)
+
+
 class BookingItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -251,6 +267,7 @@ class BookingResponse(BaseModel):
     start_time: time
     duration_hours: int
     status: Literal["confirmed", "cancelled"]
+    display_status: Literal["confirmed", "cancelled", "completed"] | None = None
     notes: str | None
     currency: str
     total_amount: int
@@ -271,6 +288,7 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=50)
+    duration_hours: int = Field(default=1, ge=1, le=12)
 
 
 class ChatResponse(BaseModel):
@@ -304,6 +322,7 @@ class AdminStatsResponse(BaseModel):
     total: int
     confirmed: int
     cancelled: int
+    completed: int
     today: int
     upcoming: int
     confirmed_revenue: int

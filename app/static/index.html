@@ -244,6 +244,7 @@
               No games match your current search or filters.
             </div>
           </section>
+
         </section>
 
         <!-- ==================== RESERVATIONS ==================== -->
@@ -307,6 +308,62 @@
 
           <div class="bookings-summary-bar hidden" id="bookingsSummaryBar" aria-live="polite"></div>
           <div class="bookings-list" id="bookingsList"></div>
+        </section>
+
+        <section class="section" id="bookingAssistant" aria-labelledby="bookingAssistantTitle">
+          <div class="section-header section-header-wrap">
+            <div>
+              <h2 id="bookingAssistantTitle">Booking Assistant</h2>
+              <p>Ask about stations, prices, or group bookings. Estimates can go straight into your cart.</p>
+            </div>
+            <span class="meta-mono" id="chatMetaHours">1:00 PM – 3:00 AM · PKR</span>
+          </div>
+          <div class="chat-panel" id="agentPanel">
+            <header class="chat-header">
+              <div class="chat-header-title">
+                <span class="live-dot" id="chatLiveDot" aria-hidden="true"></span>
+                <strong id="agentTitle">English and Roman Urdu</strong>
+              </div>
+              <button type="button" class="icon-btn" id="clearChatBtn" aria-label="Clear conversation">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+                </svg>
+              </button>
+            </header>
+
+            <div class="agent-prompts" id="quickPrompts">
+              <button type="button" class="prompt-chip" data-prompt="What games and stations are available?">Stations and games</button>
+              <button type="button" class="prompt-chip" data-prompt="Do you have Valorant and Forza Horizon 5?">Valorant and Forza</button>
+              <button type="button" class="prompt-chip" data-prompt="Book 2 PS5 and 1 VR session">2 PS5 and 1 VR</button>
+              <button type="button" class="prompt-chip prompt-highlight" data-prompt="bhai do xbox aur teen arcade chahiye">2 Xbox, 3 arcade</button>
+            </div>
+            <p class="agent-status mono" id="assistantStatus">Checking agent…</p>
+            <span class="visually-hidden" id="assistantModel"></span>
+
+            <div class="chat-messages" id="chatMessages" aria-live="polite">
+              <div class="chat-welcome" id="chatWelcome">
+                <h3>What are you playing?</h3>
+                <p>Ask for a price, a title, or a group booking. Estimates can go straight into the cart.</p>
+              </div>
+            </div>
+
+            <form class="chat-composer" id="chatForm">
+              <input
+                type="text"
+                id="chatInput"
+                placeholder="Book 2 PS5 and 1 VR…"
+                autocomplete="off"
+                maxlength="4000"
+                aria-label="Message the booking assistant"
+              />
+              <button type="submit" class="btn btn-primary" id="chatSendBtn" aria-label="Send">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m22 2-7 20-4-9-9-4Z" />
+                  <path d="M22 2 11 13" />
+                </svg>
+              </button>
+            </form>
+          </div>
         </section>
       </main>
 
@@ -546,75 +603,6 @@
         </div>
       </div>
     </div>
-
-    <button type="button" class="agent-fab" id="agentFab" aria-expanded="false" aria-controls="agentPanel">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 8V4H8" />
-        <rect x="4" y="8" width="16" height="12" rx="2" />
-        <path d="M2 14h2" />
-        <path d="M20 14h2" />
-        <path d="M9 13v2" />
-        <path d="M15 13v2" />
-      </svg>
-      <span>Ask the agent</span>
-    </button>
-
-    <section class="agent-panel hidden" id="agentPanel" role="dialog" aria-modal="false" aria-labelledby="agentTitle">
-      <header class="agent-panel-header">
-        <div class="chat-header-title">
-          <span class="live-dot" id="chatLiveDot" aria-hidden="true"></span>
-          <div>
-            <strong id="agentTitle">Booking agent</strong>
-            <p class="agent-subtitle">English and Roman Urdu · <span id="chatMetaHours">1:00 PM – 3:00 AM · PKR</span></p>
-          </div>
-        </div>
-        <div class="agent-header-actions">
-          <button type="button" class="icon-btn" id="clearChatBtn" aria-label="Clear conversation">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
-            </svg>
-          </button>
-          <button type="button" class="icon-btn" id="closeAgentBtn" aria-label="Close booking agent">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      </header>
-
-      <div class="agent-prompts" id="quickPrompts">
-        <button type="button" class="prompt-chip" data-prompt="What games and stations are available?">Stations and games</button>
-        <button type="button" class="prompt-chip" data-prompt="Do you have Valorant and Forza Horizon 5?">Valorant and Forza</button>
-        <button type="button" class="prompt-chip" data-prompt="Book 2 PS5 and 1 VR session">2 PS5 and 1 VR</button>
-        <button type="button" class="prompt-chip prompt-highlight" data-prompt="bhai do xbox aur teen arcade chahiye">2 Xbox, 3 arcade</button>
-      </div>
-      <p class="agent-status mono" id="assistantStatus">Checking agent…</p>
-      <span class="visually-hidden" id="assistantModel"></span>
-
-      <div class="chat-messages" id="chatMessages" aria-live="polite">
-        <div class="chat-welcome" id="chatWelcome">
-          <h3>What are you playing?</h3>
-          <p>Ask for a price, a title, or a group booking. Estimates can go straight into the cart.</p>
-        </div>
-      </div>
-
-      <form class="chat-composer" id="chatForm">
-        <input
-          type="text"
-          id="chatInput"
-          placeholder="Book 2 PS5 and 1 VR…"
-          autocomplete="off"
-          maxlength="4000"
-          aria-label="Message the booking agent"
-        />
-        <button type="submit" class="btn btn-primary" id="chatSendBtn" aria-label="Send">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m22 2-7 20-4-9-9-4Z" />
-            <path d="M22 2 11 13" />
-          </svg>
-        </button>
-      </form>
-    </section>
 
     <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 

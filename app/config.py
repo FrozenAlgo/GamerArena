@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
+from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 
@@ -14,6 +18,7 @@ DEFAULT_DATABASE_URL = (
 )
 DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+logger = logging.getLogger(__name__)
 
 
 def normalize_database_url(raw_url: str) -> str:
@@ -55,11 +60,18 @@ class Settings:
     admin_password: str | None
     session_secret: str | None
     admin_session_ttl_minutes: int
+    app_env: str
+    disable_docs: bool
+    venue_timezone: str
 
     @property
     def is_openai_compatible(self) -> bool:
         normalized = self.gemini_base_url.rstrip("/").lower()
         return normalized.endswith("/openai") or "/openai/" in normalized
+
+    @property
+    def admin_login_enabled(self) -> bool:
+        return self.app_env.lower() != "production" and bool(self.session_secret)
 
 
 def load_settings() -> Settings:
@@ -100,7 +112,32 @@ def load_settings() -> Settings:
         admin_session_ttl_minutes=max(
             5, _parse_int(os.getenv("ADMIN_SESSION_TTL_MINUTES"), 480)
         ),
+        app_env=os.getenv("APP_ENV", "development").strip(),
+        disable_docs=os.getenv("DISABLE_DOCS", "").strip() == "1",
+        venue_timezone=os.getenv("VENUE_TIMEZONE", "Asia/Karachi").strip()
+        or "Asia/Karachi",
     )
 
 
 settings = load_settings()
+
+
+@lru_cache(maxsize=1)
+def _venue_timezone() -> ZoneInfo | None:
+    try:
+        return ZoneInfo(settings.venue_timezone)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        logger.warning(
+            "VENUE_TIMEZONE %r is unavailable; using local server time.",
+            settings.venue_timezone,
+        )
+        return None
+
+
+def venue_now() -> datetime:
+    timezone = _venue_timezone()
+    return datetime.now(timezone) if timezone is not None else datetime.now().astimezone()
+
+
+def venue_today() -> date:
+    return venue_now().date()

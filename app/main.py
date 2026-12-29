@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,11 +20,12 @@ from app.auth import (
     require_admin,
     authenticate_admin,
     create_session_token,
+    check_chat_rate_limit,
     check_login_rate_limit,
     record_failed_login,
     clear_failed_logins,
 )
-from app.config import settings
+from app.config import settings, venue_now, venue_today
 from app.catalog import GAME_LIBRARY, GAME_TITLES, STATIONS
 from app.db import (
     DatabaseUnavailableError,
@@ -34,9 +35,11 @@ from app.db import (
 )
 from app.models import Booking
 from app.schemas import (
+    AdminStatsResponse,
     AdminLoginRequest,
     AvailabilityRequest,
     AvailabilityResponse,
+    BookingCancelRequest,
     BookingCreateRequest,
     BookingListResponse,
     BookingResponse,
@@ -53,10 +56,12 @@ from app.schemas import (
 from app.services.assistant import AssistantConfigurationError, respond
 from app.services.bookings import (
     BookingNotFoundError,
+    BookingPhoneMismatchError,
     BookingStateError,
     CapacityExceededError,
     InvalidStationError,
     calculate_estimate,
+    booking_start_is_past,
     create_booking,
     cancel_booking,
     check_availability,
@@ -64,7 +69,6 @@ from app.services.bookings import (
     list_bookings,
     update_booking,
 )
-
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 ADMIN_DIR = Path(__file__).resolve().parent / "admin"
@@ -72,6 +76,11 @@ ADMIN_DIR = Path(__file__).resolve().parent / "admin"
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    if not settings.admin_login_enabled:
+        logger.error(
+            "Admin login is disabled: set SESSION_SECRET and use APP_ENV other "
+            "than production to enable it."
+        )
     connected, message = init_db()
     if connected:
         logger.info(message)
@@ -88,6 +97,9 @@ app = FastAPI(
     ),
     version="2.0.0",
     lifespan=lifespan,
+    docs_url=None if settings.disable_docs else "/docs",
+    redoc_url=None if settings.disable_docs else "/redoc",
+    openapi_url=None if settings.disable_docs else "/openapi.json",
 )
 
 
@@ -127,16 +139,6 @@ async def _handle_sqlalchemy_error(
             )
         },
     )
-
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    connected, message = init_db()
-    if connected:
-        logger.info(message)
-    else:
-        logger.warning(message)
-    yield
 
 
 @app.get("/", include_in_schema=False)
@@ -198,7 +200,8 @@ def get_catalog() -> GameCatalog:
 
 
 @app.post("/api/chat", response_model=ChatAPIResponse, tags=["Assistant"])
-def chat(payload: ChatRequest) -> ChatAPIResponse:
+def chat(payload: ChatRequest, request: Request) -> ChatAPIResponse:
+    check_chat_rate_limit(request.client.host if request.client else "unknown")
     if payload.messages[-1].role != "user":
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -224,7 +227,7 @@ def chat(payload: ChatRequest) -> ChatAPIResponse:
         ) from error
 
     estimate = (
-        calculate_estimate(answer.items)
+        calculate_estimate(answer.items, payload.duration_hours)
         if answer.items
         else PriceEstimate(currency="PKR", lines=[], total=0)
     )
@@ -239,7 +242,7 @@ def chat(payload: ChatRequest) -> ChatAPIResponse:
 @app.post("/api/bookings/estimate", response_model=PriceEstimate, tags=["Bookings"])
 def estimate_booking(payload: EstimateRequest) -> PriceEstimate:
     try:
-        return calculate_estimate(payload.items)
+        return calculate_estimate(payload.items, payload.duration_hours)
     except InvalidStationError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -293,7 +296,7 @@ def submit_booking(
 def fetch_bookings(
     phone: str | None = None,
     reference_code: str | None = None,
-    booking_status: str | None = None,
+    booking_status: str | None = Query(default=None, alias="status"),
     requested_date: date | None = None,
     limit: int = 50,
     db: Session = Depends(get_db),
@@ -351,6 +354,11 @@ def modify_booking(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(error),
         ) from error
+    except BookingPhoneMismatchError as error:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(error),
+        ) from error
     except BookingStateError as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -371,13 +379,19 @@ def modify_booking(
 )
 def cancel_existing_booking(
     reference_code: str,
+    payload: BookingCancelRequest,
     db: Session = Depends(get_db),
 ) -> BookingResponse:
     try:
-        booking = cancel_booking(db, reference_code)
+        booking = cancel_booking(db, reference_code, phone=payload.phone)
     except BookingNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+    except BookingPhoneMismatchError as error:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(error),
         ) from error
     return BookingResponse.model_validate(booking)
@@ -392,10 +406,17 @@ def admin_login(
 ) -> dict:
     client = request.client.host if request.client else "unknown"
     check_login_rate_limit(client)
-    if not settings.admin_password:
+    if not settings.admin_login_enabled or not settings.admin_password:
+        logger.error(
+            "Admin login is disabled: production deployments or missing "
+            "SESSION_SECRET are not permitted to issue admin sessions."
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Admin login is not configured. Set ADMIN_PASSWORD in .env.",
+            detail=(
+                "Admin login is disabled in production and requires SESSION_SECRET "
+                "and ADMIN_PASSWORD."
+            ),
         )
     if not authenticate_admin(payload.username, payload.password):
         record_failed_login(client)
@@ -445,7 +466,7 @@ def admin_list_bookings(
     db: Session = Depends(get_db),
     phone: str | None = None,
     reference_code: str | None = None,
-    booking_status: str | None = None,
+    booking_status: str | None = Query(default=None, alias="status"),
     requested_date: date | None = None,
     limit: int = 200,
     _admin: str = Depends(require_admin),
@@ -458,8 +479,21 @@ def admin_list_bookings(
         requested_date=requested_date,
         limit=limit,
     )
+    now = venue_now().replace(tzinfo=None)
     return BookingListResponse(
-        bookings=[BookingResponse.model_validate(item) for item in bookings],
+        bookings=[
+            BookingResponse.model_validate(item).model_copy(
+                update={
+                    "display_status": (
+                        "completed"
+                        if item.status == "confirmed"
+                        and booking_start_is_past(item, now)
+                        else item.status
+                    )
+                }
+            )
+            for item in bookings
+        ],
         total=len(bookings),
     )
 
@@ -481,7 +515,13 @@ def admin_get_booking(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(error),
         ) from error
-    return BookingResponse.model_validate(booking)
+    response = BookingResponse.model_validate(booking)
+    response.display_status = (
+        "completed"
+        if booking.status == "confirmed" and booking_start_is_past(booking)
+        else booking.status
+    )
+    return response
 
 
 @app.post(
@@ -504,11 +544,11 @@ def admin_cancel_booking(
     return BookingResponse.model_validate(booking)
 
 
-@app.get("/api/admin/stats", tags=["Admin"])
+@app.get("/api/admin/stats", response_model=AdminStatsResponse, tags=["Admin"])
 def admin_stats(
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
-) -> dict:
+) -> AdminStatsResponse:
     total = db.scalar(select(func.count(Booking.id))) or 0
     confirmed = db.scalar(
         select(func.count(Booking.id)).where(Booking.status == "confirmed")
@@ -516,16 +556,18 @@ def admin_stats(
     cancelled = db.scalar(
         select(func.count(Booking.id)).where(Booking.status == "cancelled")
     ) or 0
+    confirmed_bookings = list(
+        db.scalars(select(Booking).where(Booking.status == "confirmed")).all()
+    )
+    today = venue_today()
+    now = venue_now().replace(tzinfo=None)
     today_count = db.scalar(
         select(func.count(Booking.id))
         .where(Booking.status == "confirmed")
-        .where(Booking.requested_date == date.today())
+        .where(Booking.requested_date == today)
     ) or 0
-    upcoming = db.scalar(
-        select(func.count(Booking.id))
-        .where(Booking.status == "confirmed")
-        .where(Booking.requested_date >= date.today())
-    ) or 0
+    completed = sum(booking_start_is_past(item, now) for item in confirmed_bookings)
+    upcoming = len(confirmed_bookings) - completed
     revenue = db.scalar(
         select(func.sum(Booking.total_amount)).where(Booking.status == "confirmed")
     ) or 0
@@ -534,6 +576,7 @@ def admin_stats(
         "total": total,
         "confirmed": confirmed,
         "cancelled": cancelled,
+        "completed": completed,
         "today": today_count,
         "upcoming": upcoming,
         "confirmed_revenue": revenue,

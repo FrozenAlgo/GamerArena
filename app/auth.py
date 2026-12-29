@@ -16,6 +16,8 @@ SESSION_COOKIE = "ga_admin_session"
 ISSUER = "gamerarena-admin"
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_LOCKOUT_SECONDS = 300
+MAX_CHAT_REQUESTS = 20
+CHAT_RATE_WINDOW_SECONDS = 300
 
 _ephemeral_secret = secrets.token_urlsafe(48)
 
@@ -93,6 +95,8 @@ def authenticate_admin(username: str, password: str) -> bool:
 # Brute-force protection (in-memory, per client identifier).
 _attempts_lock = threading.Lock()
 _failed_attempts: dict[str, list[float]] = {}
+_chat_attempts_lock = threading.Lock()
+_chat_attempts: dict[str, list[float]] = {}
 
 
 def _prune(identifier: str, now: float) -> list[float]:
@@ -124,6 +128,23 @@ def clear_failed_logins(identifier: str) -> None:
         _failed_attempts.pop(identifier, None)
 
 
+def check_chat_rate_limit(identifier: str) -> None:
+    now = time.time()
+    with _chat_attempts_lock:
+        attempts = [
+            timestamp
+            for timestamp in _chat_attempts.get(identifier, [])
+            if now - timestamp < CHAT_RATE_WINDOW_SECONDS
+        ]
+        if len(attempts) >= MAX_CHAT_REQUESTS:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many chat requests. Try again later.",
+            )
+        attempts.append(now)
+        _chat_attempts[identifier] = attempts
+
+
 def extract_session_token(request: Request) -> str | None:
     authorization = request.headers.get("authorization")
     if authorization and authorization.lower().startswith("bearer "):
@@ -139,10 +160,13 @@ def extract_session_token(request: Request) -> str | None:
 
 def require_admin(request: Request) -> str:
     """Dependency that requires a valid admin session (cookie or Bearer token)."""
-    if not settings.admin_password:
+    if not settings.admin_login_enabled or not settings.admin_password:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Admin login is not configured. Set ADMIN_PASSWORD in .env.",
+            detail=(
+                "Admin login is disabled in production and requires SESSION_SECRET "
+                "and ADMIN_PASSWORD."
+            ),
         )
     token = extract_session_token(request)
     if not token:
